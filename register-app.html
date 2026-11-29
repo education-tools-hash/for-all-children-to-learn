@@ -1470,6 +1470,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.querySele
 // ============================================================
 //  SPEECH
 // ============================================================
+// 共通A11yパネルの「選択・タップの読み上げ」(donomana-a11y-sr)がオンかを読み取り専用で参照する。
+// 商品代金の読み上げ直前に毎回呼び、共通キーへは書き込まない。合計・おつりの読み上げは
+// 独自設定(speechTotal/speechChange)だけに従うため、この判定を使わない。
+function commonSrOn(){ try{ return localStorage.getItem('donomana-a11y-sr')==='1'; }catch(e){ return false; } }
 function speak(text){
   if(!('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
@@ -1650,7 +1654,7 @@ function addToCart(id){
   if(ex) ex.qty++; else cart.push({id:p.id,name:p.name,price:p.price,emoji:p.emoji,qty:1});
   const card=document.querySelector(`.product-card[data-id="${id}"]`);
   if(card){ card.classList.remove('selected-highlight'); void card.offsetWidth; card.classList.add('selected-highlight'); }
-  if(settings.speechItem) speak(`${p.price}円`);
+  if(settings.speechItem || commonSrOn()) speak(`${p.price}円`);
   playSound('add'); renderCart();
 }
 function changeQty(id,d){ const item=cart.find(i=>i.id===id); if(!item) return; item.qty+=d; if(item.qty<=0) cart=cart.filter(i=>i.id!==id); renderCart(); }
