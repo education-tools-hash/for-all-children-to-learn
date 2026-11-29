@@ -2695,6 +2695,9 @@ let scanItems=[];
 let scanTimer=null;
 let switchType='space';
 let speakOnKey=false;
+// 共通A11yパネルの「選択・タップの読み上げ」(donomana-a11y-sr)がオンかを読み取り専用で参照する。
+// キー文字の読み上げ直前に毎回呼び、共通キーへは書き込まない(独自設定speakOnKeyの表示も変えない)。
+function commonSrOn(){ try{ return localStorage.getItem('donomana-a11y-sr')==='1'; }catch(e){ return false; } }
 let speechRate=0.9;
 let enableAnim=true;
 let edgeZone=true;
@@ -5522,7 +5525,7 @@ function handleRichInput(val) {
 
   if (currentMode === 'alphabet' && isShift) { isShift = false; renderKeyboard(); }
 
-  if (speakOnKey && window.speechSynthesis) {
+  if ((speakOnKey || commonSrOn()) && window.speechSynthesis) {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(c);
     u.lang = 'ja-JP'; u.rate = speechRate;
