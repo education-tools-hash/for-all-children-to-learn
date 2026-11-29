@@ -2208,7 +2208,7 @@ function tickScan() {
   target.addEventListener('click', target._scanClickHandler, { once: true });
 
   // 読み上げ
-  if (settings.speech) {
+  if (settings.speech || commonSrOn()) {
     const label = (target.getAttribute('aria-label') || target.textContent || '').trim();
     speak(label);
   }
@@ -2246,8 +2246,12 @@ document.addEventListener('keydown', e => {
 // → scan-highlight CSSで大きく見やすくしているので、そのままタップできる
 
 // ── 読み上げ（Web Speech API） ───────────────────────────────
+// 共通A11yパネルの「選択・タップの読み上げ」(donomana-a11y-sr)がオンかを読み取り専用で参照する。
+// 読み上げの直前に毎回呼び、共通キーへは書き込まない(独自設定settings.speechの表示も変えない)。
+function commonSrOn(){ try{ return localStorage.getItem('donomana-a11y-sr')==='1'; }catch(e){ return false; } }
+
 function speak(text) {
-  if (!settings.speech || !text) return;
+  if (!(settings.speech || commonSrOn()) || !text) return;
   if (!window.speechSynthesis) return;
   const utt = new SpeechSynthesisUtterance(text);
   utt.lang = 'ja-JP';
@@ -2258,7 +2262,7 @@ function speak(text) {
 
 // 「できた！」「次の文字」など操作時に読み上げ
 function speakIfEnabled(text) {
-  if (settings.speech) speak(text);
+  if (settings.speech || commonSrOn()) speak(text);
 }
 
 
