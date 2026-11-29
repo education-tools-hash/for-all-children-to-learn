@@ -2604,25 +2604,41 @@ function applyHighContrast(on) {
   document.body.classList.toggle('high-contrast', on);
 }
 
+// 共通A11yパネルの「選択・タップの読み上げ」(donomana-a11y-sr)がオンかを読み取り専用で参照する。
+// 読み上げの直前に毎回呼び、共通キーへは書き込まない(独自設定ttsEnabledの表示も変えない)。
+function commonSrOn(){ try{ return localStorage.getItem('donomana-a11y-sr')==='1'; }catch(e){ return false; } }
+// 独自「じどう よみあげ」か共通側のどちらか一方でもオンなら読む。
+function ttsOn(){ return ttsEnabled || commonSrOn(); }
+
 function applyTTS(on) {
   ttsEnabled = on;
   if(on) {
+    // handleTTSClickは起動時から常に登録済み。独自オンにした時点で登録し直し、
+    // 「独自オンにした時点で末尾に登録される」という従来の発火順(両方オン時)を保つ。
+    document.removeEventListener('click', handleTTSClick, true);
     document.addEventListener('click', handleTTSClick, true);
     speak('じどう よみあげを オンに しました');
   } else {
-    document.removeEventListener('click', handleTTSClick, true);
+    // 登録は外さない(共通側のみオンの場合の判定をhandleTTSClick内で行うため)。
     if(window.speechSynthesis) window.speechSynthesis.cancel();
   }
 }
 
 function handleTTSClick(e) {
-  if(!ttsEnabled) return;
+  if(!ttsOn()) return;
+  if(!ttsEnabled) {
+    // 共通側のみオン: button・a・[role="button"]は共通側が読むので、ここでは読まない(二重に読まない)。
+    const c = e.target.closest('button, a, [role="button"]');
+    if(c && (c.getAttribute('aria-label') || c.textContent || '').trim()) return;
+  }
   const el = e.target.closest('button, .time-chip, .quiz-opt, .scenario-card, [data-speak]');
   if(el) {
     const text = el.getAttribute('data-speak') || el.textContent.trim();
     if(text) speak(text);
   }
 }
+// 起動時から常に登録する(独自設定は保存されないため、共通側オンは再読み込み後もここで効く)。
+document.addEventListener('click', handleTTSClick, true);
 
 function speak(text) {
   if(!window.speechSynthesis) return;
@@ -2958,7 +2974,7 @@ function newMission() {
     renderTimetable(route);
   }
   updateMissionScore();
-  if(ttsEnabled) speak(document.getElementById('mission-text').textContent);
+  if(ttsOn()) speak(document.getElementById('mission-text').textContent);
 }
 
 function answerMissionChip(h, m, chipEl) {
@@ -2973,7 +2989,7 @@ function answerMissionChip(h, m, chipEl) {
     fb.textContent = '🎉 せいかい！すごい！';
     fb.className = 'mission-feedback correct';
     playCorrectSound();
-    if(ttsEnabled) setTimeout(()=>speak('せいかい！すごい！'), 300);
+    if(ttsOn()) setTimeout(()=>speak('せいかい！すごい！'), 300);
     document.getElementById('mission-next-btn').style.display = 'inline-block';
   } else {
     chipEl.classList.add('chip-wrong');
@@ -2981,7 +2997,7 @@ function answerMissionChip(h, m, chipEl) {
     fb.innerHTML = '😢 ちがうよ。' + (missionState.hint || 'もういちど かんがえてみよう！');
     fb.className = 'mission-feedback wrong';
     playWrongSound();
-    if(ttsEnabled) setTimeout(()=>speak('ちがうよ。もういちど！'), 300);
+    if(ttsOn()) setTimeout(()=>speak('ちがうよ。もういちど！'), 300);
   }
   updateMissionScore();
   return true; // ミッション処理した
@@ -2998,7 +3014,7 @@ function answerMissionChoice(idx, btn) {
     fb.textContent = '🎉 せいかい！すごい！';
     fb.className = 'mission-feedback correct';
     playCorrectSound();
-    if(ttsEnabled) setTimeout(()=>speak('せいかい！すごい！'), 300);
+    if(ttsOn()) setTimeout(()=>speak('せいかい！すごい！'), 300);
     document.getElementById('mission-next-btn').style.display = 'inline-block';
   } else {
     btn.classList.add('wrong');
@@ -3596,7 +3612,7 @@ function nextStep() {
       'ゴール！ぜんぶ じぶんで じかんを きめて たどりつけました！<br>すばらしい！🌟';
     setNowDo('🎉 ゴール！よく できました！<br>「はじめから」で もういちど あそべるよ');
     playCorrectSound();
-    if(ttsEnabled) setTimeout(()=>speak('ゴール！よくできました！'), 400);
+    if(ttsOn()) setTimeout(()=>speak('ゴール！よくできました！'), 400);
     return;
   }
 
@@ -3608,7 +3624,7 @@ function nextStep() {
     showStepInput(simState.step);
     document.getElementById('btn-next-step').disabled = true;
     setNowDo('❓ <strong>' + step.ask.question + '</strong><br>みどりの わくで じかんを えらんで「きめた！」を おそう');
-    if(ttsEnabled) speak(step.ask.question);
+    if(ttsOn()) speak(step.ask.question);
     return;
   }
 
@@ -3624,7 +3640,7 @@ function nextStep() {
   } else {
     setNowDo(step.icon + ' ' + ttbEscapeHtml(step.label) + '<br>「⏩ つぎへ」を おそう');
   }
-  if(ttsEnabled) speak(step.label);
+  if(ttsOn()) speak(step.label);
 }
 
 function showStepInput(stepIdx) {
@@ -3685,7 +3701,7 @@ function submitStepTime() {
     panel.style.display = 'none';
     document.getElementById('btn-next-step').disabled = false;
     playCorrectSound();
-    if(ttsEnabled) setTimeout(()=>speak('せいかい！うまく ぎゃくさんできた！'), 300);
+    if(ttsOn()) setTimeout(()=>speak('せいかい！うまく ぎゃくさんできた！'), 300);
     if(stepIdx === SCENARIOS_EX[simState.scenarioIdx].steps.length - 1) {
       document.getElementById('btn-next-step').textContent = '🏁 ゴール！';
       setNowDo('🎉 せいかい！<br>「🏁 ゴール！」を おそう');
@@ -3701,7 +3717,7 @@ function submitStepTime() {
     fb.innerHTML = `<span style="font-size:28px;">🤔</span>
       <div>うーん、もういちど かんがえてみよう！<br>${hint2}</div>`;
     playWrongSound();
-    if(ttsEnabled) setTimeout(()=>speak('もういちど かんがえてみよう'), 300);
+    if(ttsOn()) setTimeout(()=>speak('もういちど かんがえてみよう'), 300);
     // keep input panel open
   }
 }
@@ -3916,7 +3932,7 @@ function answerQuiz(idx, btn) {
     resultEl.style.color = 'var(--green)';
     resultEl.style.background = '#E8F5E9';
     playCorrectSound();
-    if(ttsEnabled) setTimeout(()=>speak('せいかい！すごい！'), 400);
+    if(ttsOn()) setTimeout(()=>speak('せいかい！すごい！'), 400);
   } else {
     btn.classList.add('wrong');
     correctList.forEach(ci => allOpts[ci].classList.add('correct'));
@@ -3925,7 +3941,7 @@ function answerQuiz(idx, btn) {
     resultEl.style.color = 'var(--train)';
     resultEl.style.background = '#FFEBEE';
     playWrongSound();
-    if(ttsEnabled) setTimeout(()=>speak('ざんねん。こたえは ' + correctLabels.replace(/[ＡＢＣＤ]/g,'') + ' だよ'), 500);
+    if(ttsOn()) setTimeout(()=>speak('ざんねん。こたえは ' + correctLabels.replace(/[ＡＢＣＤ]/g,'') + ' だよ'), 500);
   }
   // 正解の選択肢をすべて緑表示
   correctList.forEach(ci => allOpts[ci].classList.add('correct'));
