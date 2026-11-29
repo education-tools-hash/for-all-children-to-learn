@@ -2618,6 +2618,8 @@ function updateAppIntroHTML(apps) {
 //   「「<アプリ名>」を更新しました」の1行にまとめ、タップで各原文（種別つき）を開く。
 //   1件だけ、または app の無い記録の表示は従来どおり。text は書き換えない。
 const MANUAL_CHANGELOG = [
+  // 「かたちをあわせよう」の「つくろう」デザイン改善(KPD-1/KPD-2: 場面・輪郭と影・全20テーマの細部・完成画面・完成の音・「★できた」の印)の公開(2026-11-29 JST)。文案はユーザー承認済みの verbatim、type は "update"。
+  { date: "2026-11-29", type: "update", app: "katachi-awase-app", text: "「かたちをあわせよう」の「つくろう」の絵を新しくしました。完成すると細かいところが現れて、音も鳴ります", verbatim: true},
   // なぞり判定「やさしく」の緩和(Phase T6-A。追加の合格経路 Smooth Path と到達 0.50/0.50、ひらがな・カタカナ両方)の公開(2026-11-29 JST)。文案はユーザー承認済みの verbatim、type は "update"。app は付けない(2つの教材にまたがる記載)。
   { date: "2026-11-29", type: "update", text: "「ひらがな まなぼう！」と「カタカナ」のなぞりの判定「やさしく」を、もう少しやさしくしました", verbatim: true},
   // 流入元識別 B(詳細ページ 39 件への Google Analytics 設置とプライバシー文言の更新)の公開(2026-11-27 JST)。文案はユーザー承認済みの verbatim、type は "update"。app は付けない(サイト全体の記載)。
