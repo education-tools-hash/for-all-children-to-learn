@@ -251,19 +251,49 @@
   #targetsTray.puzzle-board .target-btn.puzzle-target { position: absolute; }
   #shapesTray.puzzle-tray-mode { min-height: 60px; }
 
-  /* completion motif animation — a short, gentle per-pattern flourish (never a jarring
-     bounce/shake), gated by both the existing animationEnabled toggle (no-animation class,
-     already used everywhere else in this file) and prefers-reduced-motion (design-tokens'
-     shared media query at the top of this file already zeroes all animation-duration to
-     0.01ms, which naturally neutralizes these too — no separate opt-out needed here). */
-  @keyframes puzzleSway { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(4deg); } }
-  @keyframes puzzleBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6%); } }
-  @keyframes puzzleFlap { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(0.82); } }
-  @keyframes puzzleBloom { 0% { transform: scale(0.9); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
-  body:not(.no-animation) #targetsTray.motif-sway .puzzle-target.target-filled { animation: puzzleSway 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
-  body:not(.no-animation) #targetsTray.motif-bob .puzzle-target.target-filled { animation: puzzleBob 1.8s ease-in-out infinite; }
-  body:not(.no-animation) #targetsTray.motif-flap .puzzle-target.target-filled { animation: puzzleFlap 1.1s ease-in-out infinite; }
-  body:not(.no-animation) #targetsTray.motif-bloom .puzzle-target.target-filled { animation: puzzleBloom .5s ease-out 1; }
+  /* =====================================================================
+     KPD-1: かたちでつくろう のデザイン改善(第1段)。見た目の層だけを足す。
+     部品データ(形・色・位置・大きさ・回転)、選ぶ/置く/ドラッグの処理、正誤判定、
+     Switch Scan/視線入力の候補の集め方、読み上げ、記録の形式には触れない。
+     A. 絵の質: 部品に細い輪郭・控えめな影・淡い光(形そのものは変えない)。台紙に
+        テーマの場面(PUZZLE_SCENES の共通6種)を敷き、遊んでいる間は白を重ねて薄くする。
+        置く場所の枠(.target-btn .shape-visual とその ::after)は今までのまま。
+     B. 完成のごほうび: 完成時だけ .puzzle-art-layer(細部と星)を重ね、場面を元の濃さに
+        戻し、台紙の縁を金色にする。旧 motif-* の「部品を1つずつ動かす」完成アニメは
+        絵がばらばらに見えるため廃止し、場面側の小さな動き(煙・泡・星)に置き換えた。
+     C. 選ぶ画面のカードを大きくし、完成した絵と「★できた」の印を見せる。
+     動きはすべて既存の「アニメーション」設定(body.no-animation)に従い、
+     prefers-reduced-motion は design-tokens 冒頭の共通 media query が animation-duration を
+     0.01ms にすることで止まる(このファイルの既存の作法どおり、個別の opt-out は置かない)。
+     点滅(明滅の繰り返し)は使わない: 星は大きさと濃さがゆっくり揺れるだけ。
+  ===================================================================== */
+  .shape-btn.puzzle-piece { filter: drop-shadow(0 0 .6px rgba(52,67,77,.9)) drop-shadow(0 2px 2px rgba(52,67,77,.22)); }
+  /* 置いた部品は、置き場所の枠より一段はっきり見えるよう輪郭を二重にし、影を少し濃くする */
+  .target-btn.puzzle-target.target-filled { filter: drop-shadow(0 0 .8px rgb(52,67,77)) drop-shadow(0 0 .8px rgba(52,67,77,.85)) drop-shadow(0 3px 3px rgba(52,67,77,.32)); }
+  .shape-btn.puzzle-piece .shape-visual { position: relative; }
+  .shape-btn.puzzle-piece .shape-visual::before,
+  .target-btn.puzzle-target.target-filled .shape-visual::before,
+  .puzzle-art .preview-piece::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(155deg, rgba(255,255,255,.30), rgba(255,255,255,0) 52%, rgba(0,0,0,.07)); }
+  .puzzle-art .preview-piece { filter: drop-shadow(0 0 .5px rgba(52,67,77,.9)) drop-shadow(0 1px 1px rgba(52,67,77,.2)); }
+
+  /* 台紙: 場面は --puzzle-scene(renderPuzzleTask が設定)。.puzzle-board のときだけ効くので、
+     かたち/おおきさの #targetsTray には一切影響しない。 */
+  #targetsTray.puzzle-board { border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 2px #DDE6E4, 0 6px 18px rgba(52,67,77,.10); background-image: linear-gradient(rgba(255,255,255,.62), rgba(255,255,255,.62)), var(--puzzle-scene, none); background-size: 100% 100%; }
+  #targetsTray.puzzle-board.puzzle-done { background-image: var(--puzzle-scene, none); box-shadow: 0 0 0 3px #F3D36B, 0 8px 22px rgba(52,67,77,.16); }
+  /* 細部の層: 押せない・読み上げない(aria-hidden)・Switch Scan/視線の候補にならない飾り */
+  .puzzle-art-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; border-radius: inherit; overflow: hidden; }
+  .puzzle-art-layer svg { width: 100%; height: 100%; display: block; }
+  @keyframes puzzleArtIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes puzzleArtRise { 0% { transform: translateY(0); opacity: .95; } 100% { transform: translateY(-9%); opacity: .6; } }
+  @keyframes puzzleArtTwinkle { 0% { transform: scale(.86); opacity: .78; } 100% { transform: scale(1.06); opacity: 1; } }
+  .puzzle-art-layer .pz-rise, .puzzle-art-layer .pz-twinkle { transform-box: fill-box; transform-origin: center; }
+  body:not(.no-animation) #targetsTray .puzzle-art-layer, body:not(.no-animation) #puzzleFinalPicture .puzzle-art-layer { animation: puzzleArtIn .6s ease-out 1 both; }
+  body:not(.no-animation) #targetsTray .puzzle-art-layer .pz-rise, body:not(.no-animation) #puzzleFinalPicture .puzzle-art-layer .pz-rise { animation: puzzleArtRise 2.8s ease-in-out infinite alternate; }
+  body:not(.no-animation) #targetsTray .puzzle-art-layer .pz-twinkle, body:not(.no-animation) #puzzleFinalPicture .puzzle-art-layer .pz-twinkle { animation: puzzleArtTwinkle 2.2s ease-in-out infinite alternate; }
+
+  /* 完成した絵の見本(選ぶ画面のカード・おてほん・完成画面で共通) */
+  .pattern-card-preview.puzzle-art { background-color: #fff; background-image: linear-gradient(rgba(255,255,255,.25), rgba(255,255,255,.25)), var(--puzzle-scene, none); background-size: 100% 100%; }
+  .pattern-card-preview.puzzle-art.puzzle-art-final { background-image: var(--puzzle-scene, none); }
 
   .pattern-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--dm-space-3,12px); margin: var(--dm-space-2,8px) 0; }
   .pattern-card { min-height: 128px; padding: var(--dm-space-2,8px); border-radius: var(--dm-radius-md,9px); border: 2px solid var(--dm-color-border,#EDF1F0); background: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -285,6 +315,30 @@
   .pattern-card-name { font-weight: 700; font-size: 0.9375rem; }
   .pattern-card-meta { font-size: 0.75rem; color: var(--dm-color-sub,#5E6D78); }
   .puzzle-back-btn { min-height: 44px; padding: var(--dm-space-2,8px) var(--dm-space-4,16px); border-radius: var(--dm-radius-md,9px); border: 2px solid var(--dm-color-border,#EDF1F0); background: #fff; font-size: 0.9375rem; font-weight: 700; cursor: pointer; margin-bottom: var(--dm-space-2,8px); }
+  /* KPD-1: カードを大きくし、完成した絵を見せる。1列の最小幅 148px は 375px 幅でも2列入る値。
+     下の余白は、画面下に固定された「学習のきろく」/設定ボタンが最後の段に重ならないための逃げ。 */
+  #patternPickerArea { padding-bottom: 84px; }
+  .pattern-picker-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--dm-space-4,16px); }
+  @media (min-width: 600px) { .pattern-picker-grid { grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); } }
+  .pattern-card { position: relative; padding: 12px 12px 10px; border-radius: 16px; box-shadow: 0 3px 10px rgba(52,67,77,.08); }
+  .pattern-card > .pattern-card-preview { width: 100%; max-width: 168px; height: auto; aspect-ratio: 1 / 1; border-radius: 12px; }
+  .pattern-card-name { font-size: 1.0625rem; margin-top: 4px; }
+  /* 「★できた」: 星の形と文字の両方で示す(色だけに頼らない)。カードの内側に収める。 */
+  .pattern-card-stamp { position: absolute; top: 18px; right: 18px; z-index: 3; display: flex; align-items: center; gap: 3px; padding: 2px 9px 2px 6px; background: #fff; border: 2px solid #F0B429; border-radius: var(--dm-radius-pill,999px); color: #7A4F00; font-size: 0.8125rem; font-weight: 700; line-height: 1.3; box-shadow: 0 2px 5px rgba(52,67,77,.15); }
+  .pattern-card-stamp .stamp-star { color: #F0B429; font-size: 1rem; line-height: 1; }
+  #puzzleSampleArea .pattern-card-preview.puzzle-art { border-radius: 12px; border: 3px solid #fff; box-shadow: 0 0 0 2px #DDE6E4; }
+
+  /* KPD-1: 完成画面に完成した絵を残す(以前は約1.8秒で絵が消え、文字とボタンだけになっていた) */
+  #puzzleFinalArea { position: relative; width: min(300px, 64vw, 40vh); margin: 0 auto var(--dm-space-3,12px); }
+  #puzzleFinalArea[hidden], #puzzleCollectArea[hidden] { display: none; }
+  #puzzleFinalPicture .pattern-card-preview { width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 20px; border: 4px solid #fff; box-shadow: 0 0 0 3px #F3D36B, 0 10px 26px rgba(52,67,77,.18); }
+  .puzzle-final-badge { position: absolute; right: -10px; top: -12px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 5px 14px 5px 9px; background: #fff; border: 3px solid #F0B429; border-radius: var(--dm-radius-pill,999px); color: #7A4F00; font-size: 1.0625rem; font-weight: 700; transform: rotate(6deg); box-shadow: 0 3px 8px rgba(52,67,77,.18); }
+  .puzzle-final-badge .stamp-star { color: #F0B429; font-size: 1.3rem; line-height: 1; }
+  #puzzleCollectArea { margin: 0 0 var(--dm-space-4,16px); }
+  #puzzleCollectLabel { font-size: 0.9375rem; font-weight: 700; color: var(--dm-color-sub,#5E6D78); margin-bottom: 6px; }
+  #puzzleCollectStars { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  #puzzleCollectStars span { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed #C8D2D0; display: inline-flex; align-items: center; justify-content: center; color: #F0B429; font-size: 1.05rem; line-height: 1; }
+  #puzzleCollectStars span.made { border: 2px solid #F0B429; background: #FFF7DC; }
 
   #sessionCompleteArea, #recordsEmpty { text-align: center; padding: var(--dm-space-6,24px); }
   #sessionCompleteArea h2 { font-size: var(--dm-font-size-subheading,1.25rem); }
@@ -793,7 +847,17 @@
   </div>
 
   <div id="sessionCompleteArea" hidden>
+    <!-- KPD-1: つくろう の完成画面にだけ出す、完成した絵(飾り。押せない・読み上げない)。 -->
+    <div id="puzzleFinalArea" hidden aria-hidden="true">
+      <div id="puzzleFinalPicture"></div>
+      <div class="puzzle-final-badge"><span class="stamp-star">★</span>できた！</div>
+    </div>
     <h2 id="sessionCompleteTitle">できたね！</h2>
+    <!-- KPD-1: 同じ難易度の進み具合。文字(例「やさしい：3 / 6 つくったよ」)が本体で、星の並びは飾り。 -->
+    <div id="puzzleCollectArea" hidden>
+      <div id="puzzleCollectLabel"></div>
+      <div id="puzzleCollectStars" aria-hidden="true"></div>
+    </div>
     <button id="restartBtn" class="primary-btn" type="button" tabindex="0">もういちど</button>
     <button id="puzzlePickAnotherBtn" class="primary-btn" type="button" tabindex="0" hidden>べつのパズル</button>
   </div>
@@ -814,6 +878,12 @@
     <div class="setting-row" id="puzzleSampleSettingRow" hidden>
       <label for="togglePuzzleSample">完成見本</label>
       <label class="toggle"><input type="checkbox" id="togglePuzzleSample" checked><span class="toggle-slider"></span></label>
+    </div>
+    <!-- KPD-1: つくろう限定。完成したときの短い音(はじめはオン)。完成見本の行と同じく、
+         かたち/おおきさでは setConcept()/openSettings() がこの行自体を hidden にする。 -->
+    <div class="setting-row" id="puzzleSoundSettingRow" hidden>
+      <label for="togglePuzzleSound">かんせいの おと</label>
+      <label class="toggle"><input type="checkbox" id="togglePuzzleSound" checked><span class="toggle-slider"></span></label>
     </div>
     <div class="setting-row">
       <label for="toggleGaze">視線入力（ドウェル選択）</label>
@@ -905,7 +975,7 @@
       <h4>レベル3：みっつ</h4>
       <p>まる・さんかく・しかくの3つを見分けて、それぞれの場所へ合わせます。レベル2と同じく、取り組む問題数を選べます。</p>
       <h4>つくろう：かたちでつくろう</h4>
-      <p>いろとかたちを あわせて えを つくろう。色や形を見て、下絵の同じ場所へピースを合わせると、「おうち」や「さかな」などの絵が完成します。むずかしさは3段階（やさしい・ふつう・チャレンジ）から選べ、完成すると絵が少し動く楽しい演出があります。設定で「完成見本」の表示・非表示を切り替えられます。また、同じ形・同じ色のピースが2つ以上ある場合は、どちらを入れ替えて置いても正解になります。</p>
+      <p>いろとかたちを あわせて えを つくろう。色や形を見て、下絵の同じ場所へピースを合わせると、「おうち」や「さかな」などの絵が完成します。むずかしさは3段階（やさしい・ふつう・チャレンジ）から選べ、完成すると、できた絵がそのまま画面に残り、「やさしい」の6つでは窓やけむりなどの細かいところが現れます。作ったことのあるパズルには「★できた」の印がつきます。設定で「完成見本」の表示・非表示と、「かんせいの おと」のオン・オフを切り替えられます。また、同じ形・同じ色のピースが2つ以上ある場合は、どちらを入れ替えて置いても正解になります。</p>
 
       <h3>操作方法</h3>
       <h4>タッチ</h4>
@@ -1272,6 +1342,13 @@ var puzzleSampleArea = document.getElementById('puzzleSampleArea');
 var puzzleSamplePreview = document.getElementById('puzzleSamplePreview');
 var puzzleSampleSettingRow = document.getElementById('puzzleSampleSettingRow');
 var togglePuzzleSample = document.getElementById('togglePuzzleSample');
+var puzzleSoundSettingRow = document.getElementById('puzzleSoundSettingRow'); // KPD-1
+var togglePuzzleSound = document.getElementById('togglePuzzleSound');
+var puzzleFinalArea = document.getElementById('puzzleFinalArea');
+var puzzleFinalPicture = document.getElementById('puzzleFinalPicture');
+var puzzleCollectArea = document.getElementById('puzzleCollectArea');
+var puzzleCollectLabel = document.getElementById('puzzleCollectLabel');
+var puzzleCollectStars = document.getElementById('puzzleCollectStars');
 
 var STORAGE_SETTINGS_KEY = 'katachi_settings';
 var STORAGE_LOG_KEY = 'katachi_log';
@@ -1450,7 +1527,8 @@ function saveSettings() {
     dwellDurationMs: dwellDurationMs, entryDelayMs: entryDelayMs, cooldownMs: cooldownMs,
     dwellProgressVisible: dwellProgressVisible, gazeTargetScalePct: gazeTargetScalePct,
     targetSpacingWide: targetSpacingWide, motionSpeedLevel: motionSpeedLevel,
-    puzzleShowSample: puzzleShowSample
+    puzzleShowSample: puzzleShowSample,
+    puzzleSound: puzzleSoundEnabled
   };
   try { localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(s)); } catch (e) {}
 }
@@ -1469,6 +1547,8 @@ function loadSettings() {
     // KAP-1' User Review Fix §23: invalid/missing/legacy (pre-KAP-1') value safely
     // falls back to the documented default (ON), never throws/blanks.
     puzzleShowSample = (typeof s.puzzleShowSample === 'boolean') ? s.puzzleShowSample : true;
+    // KPD-1: 完成の音。無い/壊れた値は既定(オン)へ。
+    puzzleSoundEnabled = (typeof s.puzzleSound === 'boolean') ? s.puzzleSound : true;
     // Gaze Standard settings: existing saved objects predate these fields, so a
     // missing/malformed field always safely merges to its documented default
     // (no migration step needed).
@@ -1704,6 +1784,170 @@ var PUZZLE_PATTERNS = [
 function getPuzzlePatternById(id) { return PUZZLE_PATTERNS.filter(function(p) { return p.id === id; })[0] || null; }
 function puzzlePatternsForDifficulty(diff) { return PUZZLE_PATTERNS.filter(function(p) { return p.difficulty === diff; }); }
 
+/* =====================================================================
+   KPD-1: かたちでつくろう のデザイン改善(第1段) — 絵のデータと見た目の層
+   ・PUZZLE_PATTERNS(部品データ)には一切手を入れず、絵の情報はここに別枠で持つ。
+   ・座標は部品と同じ「台紙=0〜100 x 0〜100」。外部画像は使わず、すべてこのファイル内の
+     SVG 文字列(場面は CSS 背景の data URI、細部は aria-hidden の飾り要素)。
+   ・PUZZLE_SCENES: 共通の場面6種(野原 meadow・海 sea・夜空 night・お店 parlor・
+     木の枝 branch・丘 hills)。全20テーマが PUZZLE_ART[id].scene でどれか1つを使う。
+   ・PUZZLE_ART[id].details: 完成したときだけ現れる細部。第1段は「やさしい」6テーマのみ
+     (ふつう・チャレンジの14テーマは第2段。details が無いテーマは場面と星だけが出る)。
+     第2段はここへ details を足すだけでよい(表示側の関数は details の有無だけを見る)。
+   ・顔は おはな・きのこ だけ(2026-11-29 User承認の範囲)。
+   ・class "pz-rise"(煙・泡)と "pz-twinkle"(星)は、アニメーション設定ONのときだけ
+     ゆっくり動く(CSS 側。点滅はしない)。
+===================================================================== */
+var PUZZLE_INK = '#34434D';
+function puzzleInkStroke(w) { return 'fill="none" stroke="' + PUZZLE_INK + '" stroke-width="' + (w || 1.1) + '" stroke-linecap="round" stroke-linejoin="round"'; }
+function puzzleSvg(inner) { return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">' + inner + '</svg>'; }
+function puzzleCloud(x, y, s) {
+  return '<g fill="#fff" opacity=".95"><ellipse cx="' + x + '" cy="' + y + '" rx="' + 7 * s + '" ry="' + 3.2 * s + '"/><circle cx="' + (x - 3 * s) + '" cy="' + (y - 2 * s) + '" r="' + 3 * s + '"/><circle cx="' + (x + 2 * s) + '" cy="' + (y - 3 * s) + '" r="' + 3.8 * s + '"/></g>';
+}
+function puzzleStar(cx, cy, r, fill, delayS) {
+  var k = r * 0.28;
+  return '<path class="pz-twinkle" style="animation-delay:' + (delayS || 0) + 's" d="M' + cx + ' ' + (cy - r) + ' L' + (cx + k) + ' ' + (cy - k) + ' L' + (cx + r) + ' ' + cy + ' L' + (cx + k) + ' ' + (cy + k) + ' L' + cx + ' ' + (cy + r) + ' L' + (cx - k) + ' ' + (cy + k) + ' L' + (cx - r) + ' ' + cy + ' L' + (cx - k) + ' ' + (cy - k) + ' Z" fill="' + (fill || '#FFD95A') + '" stroke="#fff" stroke-width=".5"/>';
+}
+var PUZZLE_SCENES = {
+  meadow: puzzleSvg('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFE6F7"/><stop offset="1" stop-color="#EAF7FD"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>' + puzzleCloud(18, 16, 1) + puzzleCloud(82, 24, 0.8) + '<circle cx="86" cy="10" r="6" fill="#FFE27A"/><path d="M0 84 Q25 76 50 83 T100 80 V100 H0 Z" fill="#A9D97C"/><path d="M0 90 Q30 84 60 90 T100 88 V100 H0 Z" fill="#8CC863"/>'),
+  sea: puzzleSvg('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BDE9F2"/><stop offset="1" stop-color="#7CC7E0"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><g fill="none" stroke="#fff" stroke-width="1" opacity=".7" stroke-linecap="round"><path d="M6 12 q5 -4 10 0 t10 0"/><path d="M60 8 q5 -4 10 0 t10 0"/><path d="M34 20 q4 -3 8 0 t8 0"/></g><path d="M0 90 Q20 84 40 89 T80 87 T100 90 V100 H0 Z" fill="#F3E0B0"/><g fill="none" stroke="#5BB889" stroke-width="2.2" stroke-linecap="round"><path d="M12 90 q-4 -8 0 -14 q4 -6 0 -12"/><path d="M90 90 q4 -7 0 -12 q-4 -6 0 -10"/></g>'),
+  night: puzzleSvg('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3A67"/><stop offset="1" stop-color="#5B6FA8"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><g fill="#FFF2B0"><circle cx="12" cy="14" r="1.2"/><circle cx="28" cy="34" r=".9"/><circle cx="84" cy="18" r="1.3"/><circle cx="74" cy="44" r=".9"/><circle cx="16" cy="60" r="1"/><circle cx="90" cy="70" r="1.1"/><circle cx="22" cy="86" r=".9"/></g><circle cx="84" cy="86" r="7" fill="#F2B880"/><ellipse cx="84" cy="86" rx="11" ry="2.4" fill="none" stroke="#FFE2B8" stroke-width="1.1"/>'),
+  parlor: puzzleSvg('<rect width="100" height="100" fill="#FFF3E2"/><g fill="#FFD9C2" opacity=".8"><circle cx="12" cy="14" r="2"/><circle cx="32" cy="8" r="2"/><circle cx="86" cy="16" r="2"/><circle cx="74" cy="50" r="2"/><circle cx="14" cy="52" r="2"/><circle cx="88" cy="78" r="2"/><circle cx="20" cy="84" r="2"/></g><path d="M0 92 H100 V100 H0 Z" fill="#F7C9A9"/>'),
+  branch: puzzleSvg('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CFEBF7"/><stop offset="1" stop-color="#F1FAEF"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>' + puzzleCloud(20, 14, 0.9) + puzzleCloud(84, 66, 0.7) + '<path d="M0 82 Q40 78 100 84" fill="none" stroke="#9C6B3F" stroke-width="3.2" stroke-linecap="round"/><g fill="#8CC863"><ellipse cx="8" cy="78" rx="5" ry="2.4" transform="rotate(-25 8 78)"/><ellipse cx="90" cy="80" rx="5" ry="2.4" transform="rotate(20 90 80)"/><ellipse cx="78" cy="86" rx="4.5" ry="2.2" transform="rotate(-30 78 86)"/></g>'),
+  hills: puzzleSvg('<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9E4FA"/><stop offset="1" stop-color="#FBEFE6"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>' + puzzleCloud(14, 20, 0.9) + puzzleCloud(88, 12, 0.8) + '<path d="M0 78 Q20 62 44 78 T100 72 V100 H0 Z" fill="#BFE0A0"/><path d="M0 88 Q30 80 60 88 T100 86 V100 H0 Z" fill="#9FD07A"/>')
+};
+var PUZZLE_ART = {
+  // ---- やさしい: 場面 + 細部 ----
+  house: { scene: 'meadow', details:
+    '<rect x="60" y="23" width="6" height="12" rx=".8" fill="#C97B63" stroke="' + PUZZLE_INK + '" stroke-width=".9"/>' +
+    '<g class="pz-rise" fill="#fff" opacity=".9"><circle cx="64" cy="18" r="2.4"/><circle cx="67.5" cy="13" r="3"/><circle cx="72" cy="7.5" r="3.6"/></g>' +
+    '<g ' + puzzleInkStroke(0.9) + ' opacity=".55"><path d="M38 36 q3 3 6 0 q3 3 6 0 q3 3 6 0 q3 3 6 0"/><path d="M33 42 q3 3 6 0 q3 3 6 0 q3 3 6 0 q3 3 6 0 q3 3 6 0 q3 3 6 0"/></g>' +
+    '<circle cx="66" cy="58" r="6" ' + puzzleInkStroke(1.1) + '/><path d="M66 52 V64 M60 58 H72" ' + puzzleInkStroke(1) + '/>' +
+    '<rect x="33" y="52" width="10" height="10" rx="1" fill="#FFF6C9" stroke="' + PUZZLE_INK + '" stroke-width="1"/><path d="M38 52 V62 M33 57 H43" ' + puzzleInkStroke(0.9) + '/>' +
+    '<rect x="43" y="68" width="14" height="20" rx="1.2" ' + puzzleInkStroke(1.1) + '/><circle cx="54" cy="79" r="1.1" fill="#FFD95A" stroke="' + PUZZLE_INK + '" stroke-width=".6"/>' +
+    '<g fill="#6FB65A"><circle cx="22" cy="86" r="4.5"/><circle cx="27" cy="88" r="3.6"/><circle cx="79" cy="87" r="4.2"/></g><g fill="#F58FA8"><circle cx="20" cy="84" r="1.1"/><circle cx="26" cy="86.5" r="1.1"/><circle cx="80" cy="85" r="1.1"/></g>' },
+  flower: { scene: 'meadow', details:
+    '<path d="M50 74 q-10 -8 -15 0 q8 6 15 0 Z" fill="#6FB65A" stroke="' + PUZZLE_INK + '" stroke-width=".9"/><path d="M50 82 q10 -8 15 0 q-8 6 -15 0 Z" fill="#6FB65A" stroke="' + PUZZLE_INK + '" stroke-width=".9"/>' +
+    '<circle cx="45.5" cy="43.5" r="1.5" fill="' + PUZZLE_INK + '"/><circle cx="54.5" cy="43.5" r="1.5" fill="' + PUZZLE_INK + '"/><path d="M45 49 q5 4.5 10 0" ' + puzzleInkStroke(1.1) + '/><g fill="#F7A6B8" opacity=".8"><circle cx="42" cy="48" r="1.8"/><circle cx="58" cy="48" r="1.8"/></g>' +
+    '<g ' + puzzleInkStroke(0.8) + ' opacity=".5"><path d="M24 46 H36"/><path d="M64 46 H76"/></g>' +
+    '<g transform="translate(76 28)"><ellipse cx="-3" cy="-2" rx="3.4" ry="2.2" fill="#fff" stroke="' + PUZZLE_INK + '" stroke-width=".7"/><ellipse cx="3" cy="-2" rx="3.4" ry="2.2" fill="#fff" stroke="' + PUZZLE_INK + '" stroke-width=".7"/><ellipse cx="0" cy="0" rx="3.6" ry="2.6" fill="#FFD95A" stroke="' + PUZZLE_INK + '" stroke-width=".8"/><path d="M-1 -2.4 V2.4 M1.2 -2.4 V2.4" ' + puzzleInkStroke(0.8) + '/></g>' },
+  fish: { scene: 'sea', details:
+    '<circle cx="29" cy="45" r="1.3" fill="#fff"/><path d="M22 55 q4 3 8 .5" ' + puzzleInkStroke(1.1) + '/><path d="M40 42 q5 10 0 20" ' + puzzleInkStroke(1) + ' opacity=".6"/>' +
+    '<g ' + puzzleInkStroke(0.9) + ' opacity=".5"><path d="M46 46 q3 3 0 6"/><path d="M52 44 q3 4 0 8"/><path d="M52 54 q3 3 0 6"/><path d="M58 48 q3 4 0 8"/></g>' +
+    '<g ' + puzzleInkStroke(0.9) + ' opacity=".55"><path d="M70 46 L80 44 M70 52 L82 52 M70 58 L80 60"/></g>' +
+    '<g class="pz-rise" fill="#fff" fill-opacity=".55" stroke="#fff" stroke-width=".8"><circle cx="15" cy="42" r="2.2"/><circle cx="11" cy="33" r="3"/><circle cx="16" cy="24" r="1.8"/></g>' +
+    '<path d="M82 78 l3 -2 l3 2 l-1 3 h-4 Z" fill="#FF9F80"/>' },
+  mushroom: { scene: 'meadow', details:
+    '<g fill="#fff" stroke="' + PUZZLE_INK + '" stroke-width=".6"><circle cx="52" cy="38" r="4"/><circle cx="64" cy="45" r="3"/><circle cx="42" cy="48" r="2.4"/></g>' +
+    '<circle cx="46" cy="66" r="1.4" fill="' + PUZZLE_INK + '"/><circle cx="54" cy="66" r="1.4" fill="' + PUZZLE_INK + '"/><path d="M46.5 71 q3.5 3.5 7 0" ' + puzzleInkStroke(1) + '/><g fill="#F7A6B8" opacity=".8"><circle cx="43" cy="70" r="1.7"/><circle cx="57" cy="70" r="1.7"/></g>' +
+    '<g fill="none" stroke="#5FA24A" stroke-width="1" stroke-linecap="round"><path d="M30 86 l-1.5 -5 M33 86 l0 -6 M36 86 l1.5 -5 M66 86 l-1.5 -5 M69 86 l0 -6 M72 86 l1.5 -5"/></g>' },
+  icecream: { scene: 'parlor', details:
+    '<g ' + puzzleInkStroke(0.8) + ' opacity=".5"><path d="M39 60 L54 80 M46 58 L57 74 M53 58 L60 68 M61 60 L46 80 M54 58 L43 74 M47 58 L40 68"/></g>' +
+    '<path d="M31 46 q3 6 6 0 q3 7 7 0 q3 6 6 0 q3 7 7 0 q3 6 6 0 q3 5 6 0" fill="#D9639C" stroke="' + PUZZLE_INK + '" stroke-width=".9"/>' +
+    '<path d="M37 30 q4 -9 13 -9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>' +
+    '<g stroke-width="1.6" stroke-linecap="round"><path d="M44 34 l2 2" stroke="#FFD95A"/><path d="M54 40 l2 -2" stroke="#7FD1E8"/><path d="M40 42 l2.4 0" stroke="#fff"/><path d="M57 31 l0 2.4" stroke="#FFD95A"/><path d="M48 44 l2 2" stroke="#7FD1E8"/></g>' +
+    '<circle cx="50" cy="16" r="3.4" fill="#E94B5A" stroke="' + PUZZLE_INK + '" stroke-width=".8"/><path d="M50 13 q2 -5 6 -6" ' + puzzleInkStroke(0.9) + '/>' },
+  rocket: { scene: 'night', details:
+    '<path d="M44 72 Q50 96 56 72 Z" fill="#FF9F43" stroke="' + PUZZLE_INK + '" stroke-width=".8"/><path d="M47 72 Q50 86 53 72 Z" fill="#FFE27A"/>' +
+    '<circle cx="50" cy="46" r="6.5" fill="#CDEBFA" stroke="' + PUZZLE_INK + '" stroke-width="1.2"/><path d="M46.5 44 q2 -3 5 -3" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>' +
+    '<path d="M37 60 H63 M37 64 H63" ' + puzzleInkStroke(0.9) + ' opacity=".55"/>' +
+    '<g class="pz-rise" fill="#fff" opacity=".5"><circle cx="42" cy="93" r="3"/><circle cx="50" cy="96" r="3.6"/><circle cx="58" cy="93" r="3"/></g>' },
+  // ---- ふつう・チャレンジ: 第1段は場面のみ(細部は第2段) ----
+  butterfly: { scene: 'meadow' }, bird: { scene: 'branch' }, car: { scene: 'hills' }, boat: { scene: 'sea' },
+  train: { scene: 'hills' }, umbrella: { scene: 'hills' }, turtle: { scene: 'meadow' }, gift: { scene: 'parlor' },
+  cat: { scene: 'meadow' }, dog: { scene: 'meadow' }, robot: { scene: 'parlor' }, airplane: { scene: 'hills' },
+  castle: { scene: 'hills' }, owl: { scene: 'night' }
+};
+// 完成のきらめき(星5つ)。主役の絵にかからないよう、台紙の端寄りに置く。
+var PUZZLE_SPARKLES = puzzleStar(12, 30, 4, null, 0) + puzzleStar(88, 38, 3.2, null, 0.5) + puzzleStar(16, 70, 2.6, '#fff', 0.9) + puzzleStar(86, 66, 3.6, null, 0.3) + puzzleStar(30, 10, 2.4, '#fff', 1.2);
+var puzzleSceneUrlCache = {};
+function puzzleSceneCssUrl(patternId) {
+  var art = PUZZLE_ART[patternId];
+  var name = (art && PUZZLE_SCENES[art.scene]) ? art.scene : 'meadow';
+  if (!puzzleSceneUrlCache[name]) puzzleSceneUrlCache[name] = 'url("data:image/svg+xml,' + encodeURIComponent(PUZZLE_SCENES[name]) + '")';
+  return puzzleSceneUrlCache[name];
+}
+// 細部(＋完成のきらめき)の飾り層。細部も星も無い場合は null(何も重ねない)。
+function buildPuzzleArtLayer(patternId, withSparkles) {
+  var art = PUZZLE_ART[patternId];
+  var inner = ((art && art.details) || '') + (withSparkles ? PUZZLE_SPARKLES : '');
+  if (!inner) return null;
+  var layer = document.createElement('div');
+  layer.className = 'puzzle-art-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.innerHTML = puzzleSvg(inner);
+  return layer;
+}
+// 「作ったことがある」テーマ: 新しい保存は作らず、今ある完成の記録(addLog の
+// concept:'puzzle')から読み取る。記録を消す・古い記録が LOG_MAX で押し出されると印も消える。
+function puzzleCompletedIds() {
+  var done = {};
+  readLog().forEach(function(e) {
+    if (e && e.concept === 'puzzle' && e.correct === true && e.patternId) done[e.patternId] = true;
+  });
+  return done;
+}
+
+/* KPD-1: 完成の音。外部ファイルを使わず Web Audio でその場で合成する(やわらかい
+   4音の上行アルペジオ、約1秒、小さめの音量)。設定「かんせいの おと」(はじめはオン)で
+   切れる。ブラウザは操作を起点にしない音を止めるため、つくろう で画面に触れた/キーを
+   押した時点で AudioContext を用意しておき、完成時(子どもの操作の結果)に鳴らす。
+   AudioContext が使えない・まだ有効になっていない場合は何もしない(失敗しても遊びは止めない)。 */
+var puzzleSoundEnabled = true;
+var puzzleAudioCtx = null;
+function primePuzzleAudio() {
+  if (!puzzleSoundEnabled || currentConcept !== 'puzzle') return;
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!puzzleAudioCtx) puzzleAudioCtx = new AC();
+    if (puzzleAudioCtx.state === 'suspended') puzzleAudioCtx.resume();
+  } catch (e) {}
+}
+['pointerup', 'touchend', 'click', 'keydown'].forEach(function(type) {
+  document.addEventListener(type, primePuzzleAudio, { capture: true, passive: true });
+});
+var PUZZLE_CHIME_NOTES = [[523.25, 0], [659.25, 0.13], [783.99, 0.26], [1046.5, 0.42]]; // C5 E5 G5 C6
+function playPuzzleChime() {
+  if (!puzzleSoundEnabled || !puzzleAudioCtx || puzzleAudioCtx.state !== 'running') return false;
+  try {
+    var ctx = puzzleAudioCtx, t0 = ctx.currentTime + 0.02;
+    PUZZLE_CHIME_NOTES.forEach(function(n) {
+      var osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = n[0];
+      gain.gain.setValueAtTime(0.0001, t0 + n[1]);
+      gain.gain.exponentialRampToValueAtTime(0.14, t0 + n[1] + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + 0.62);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0 + n[1]); osc.stop(t0 + n[1] + 0.66);
+    });
+    return true;
+  } catch (e) { return false; }
+}
+// 完成画面: 完成した絵と、同じ難易度の進み具合(「やさしい：3 / 6 つくったよ」と星)。
+function renderPuzzleFinal(pattern) {
+  puzzleFinalPicture.innerHTML = '';
+  puzzleFinalPicture.appendChild(buildPatternCardPreview(pattern, 'final'));
+  puzzleFinalArea.hidden = false;
+  var done = puzzleCompletedIds();
+  var same = puzzlePatternsForDifficulty(pattern.difficulty);
+  var made = same.filter(function(p) { return done[p.id]; }).length;
+  puzzleCollectLabel.textContent = LEVEL_LABELS.puzzle[pattern.difficulty] + '：' + made + ' / ' + same.length + ' つくったよ';
+  puzzleCollectStars.innerHTML = '';
+  same.forEach(function(p) {
+    var s = document.createElement('span');
+    if (done[p.id]) { s.className = 'made'; s.textContent = '★'; }
+    puzzleCollectStars.appendChild(s);
+  });
+  puzzleCollectArea.hidden = false;
+}
+function hidePuzzleFinal() {
+  puzzleFinalArea.hidden = true;
+  puzzleFinalPicture.innerHTML = '';
+  puzzleCollectArea.hidden = true;
+}
+
 // canonical task shape for a chosen pattern — shapes are the (shuffled) draggable pieces,
 // targets are the picture's fixed silhouette slots. Reuses the exact same task fields
 // (selectedShapeId/placedShapeIds/mistakes/attemptsByShape/shapeStartedAt) as
@@ -1826,6 +2070,10 @@ function renderPuzzleTask() {
   targetsTray.innerHTML = '';
   targetsTray.classList.add('puzzle-board');
   shapesTray.classList.add('puzzle-tray-mode');
+  // KPD-1: 台紙の場面(見た目だけ)。遊んでいる間は CSS 側で白を重ねて薄く見せ、完成時に
+  // onPuzzleComplete が .puzzle-done を付けて元の濃さに戻す。再描画のたびに外しておく。
+  targetsTray.style.setProperty('--puzzle-scene', currentPatternId ? puzzleSceneCssUrl(currentPatternId) : 'none');
+  targetsTray.classList.remove('puzzle-done');
   if (!task) return;
 
   task.targets.forEach(function(t) {
@@ -1955,7 +2203,7 @@ function startLevel(n) {
 ===================================================================== */
 function resetPuzzleAreas() {
   targetsTray.innerHTML = '';
-  targetsTray.classList.remove('puzzle-board', 'motif-sway', 'motif-bob', 'motif-flap', 'motif-bloom');
+  targetsTray.classList.remove('puzzle-board', 'puzzle-done');
   shapesTray.innerHTML = '';
   shapesTray.classList.remove('puzzle-tray-mode');
   puzzleBackBtn.hidden = true;
@@ -1985,6 +2233,7 @@ function showPatternPicker() {
   phase = 'waitingShape';
   currentPatternId = null;
   resetPuzzleAreas();
+  hidePuzzleFinal();
   playArea.hidden = true;
   sessionCompleteArea.hidden = true;
   feedbackText.textContent = '';
@@ -1995,10 +2244,14 @@ function showPatternPicker() {
 // small self-drawn SVG-free preview: 2-4 of the pattern's own pieces, scaled into the
 // 84x84 card preview box with the same x/y/w/h percentages the real board uses — not an
 // external image (§40 — "20枚の外部画像を追加する方式は原則避ける").
-function buildPatternCardPreview(pattern) {
+// KPD-1: 完成した絵として見せる — テーマの場面を背景に敷き、細部(あるテーマだけ)を重ねる。
+// mode==='final'(完成画面)は場面を元の濃さにし、完成のきらめきも重ねる。部品の置き方
+// (下の forEach)は従来のまま。
+function buildPatternCardPreview(pattern, mode) {
   var wrap = document.createElement('div');
-  wrap.className = 'pattern-card-preview';
+  wrap.className = 'pattern-card-preview puzzle-art' + (mode === 'final' ? ' puzzle-art-final' : '');
   wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.setProperty('--puzzle-scene', puzzleSceneCssUrl(pattern.id));
   pattern.pieces.forEach(function(p) {
     var el = document.createElement('div');
     el.className = 'preview-piece shape-visual shape-' + p.shape;
@@ -2011,18 +2264,28 @@ function buildPatternCardPreview(pattern) {
     el.style.background = p.color;
     wrap.appendChild(el);
   });
+  var artLayer = buildPuzzleArtLayer(pattern.id, mode === 'final');
+  if (artLayer) wrap.appendChild(artLayer);
   return wrap;
 }
 function renderPatternPickerGrid() {
   patternPickerGrid.innerHTML = '';
+  var completedIds = puzzleCompletedIds(); // KPD-1: 「★できた」の印(今ある完成の記録から)
   puzzlePatternsForDifficulty(level).forEach(function(pattern) {
     var card = document.createElement('button');
     card.type = 'button';
     card.className = 'pattern-card';
     card.tabIndex = 0;
     card.dataset.patternId = pattern.id;
-    card.setAttribute('aria-label', pattern.name + ' の パズル（' + pattern.pieces.length + 'ピース）');
+    card.setAttribute('aria-label', pattern.name + ' の パズル（' + pattern.pieces.length + 'ピース）' + (completedIds[pattern.id] ? '、つくったことが あるよ' : ''));
     card.appendChild(buildPatternCardPreview(pattern));
+    if (completedIds[pattern.id]) {
+      var stamp = document.createElement('div');
+      stamp.className = 'pattern-card-stamp';
+      stamp.setAttribute('aria-hidden', 'true'); // 同じ内容は上の aria-label に入れてある
+      stamp.innerHTML = '<span class="stamp-star">★</span>できた';
+      card.appendChild(stamp);
+    }
     var nameEl = document.createElement('div');
     nameEl.className = 'pattern-card-name';
     nameEl.textContent = pattern.name;
@@ -2053,6 +2316,7 @@ function startPuzzleTask(patternId) {
   phase = 'waitingShape';
   feedbackText.textContent = '';
   sessionCompleteArea.hidden = true;
+  hidePuzzleFinal();
   puzzleStartedAt = Date.now();
   resetDwellState();
   renderTask();
@@ -2067,7 +2331,12 @@ var PUZZLE_CELEBRATE_MS = 1800;
 function onPuzzleComplete() {
   var pattern = getPuzzlePatternById(currentPatternId);
   if (!pattern) return;
-  targetsTray.classList.add('motif-' + (pattern.motif || 'bloom'));
+  // KPD-1: 完成のごほうび — 場面を元の濃さに戻し、細部ときらめきを重ね、短い音を鳴らす。
+  // 以前の「部品を1つずつ動かす」motif アニメは廃止(pattern.motif は部品データ側に残るが未使用)。
+  targetsTray.classList.add('puzzle-done');
+  var artLayer = buildPuzzleArtLayer(pattern.id, true);
+  if (artLayer) targetsTray.appendChild(artLayer);
+  playPuzzleChime();
   var durationMs = puzzleStartedAt ? (Date.now() - puzzleStartedAt) : null;
   addLog({
     time: new Date().toISOString(),
@@ -2092,6 +2361,7 @@ function onPuzzleComplete() {
     playArea.hidden = true;
     feedbackText.textContent = '';
     sessionCompleteTitle.textContent = pattern.name + 'が できたね！';
+    renderPuzzleFinal(pattern); // KPD-1: 完成した絵を画面に残す
     puzzlePickAnotherBtn.hidden = false;
     sessionCompleteArea.hidden = false;
     resetDwellState();
@@ -2125,6 +2395,7 @@ function setConcept(concept) {
   updateLevelLabels();
   currentPatternId = null;
   puzzleSampleSettingRow.hidden = (concept !== 'puzzle');
+  puzzleSoundSettingRow.hidden = (concept !== 'puzzle');
   // KAP-1: leaving 'puzzle' must restore #playArea (startLevel()'s puzzle branch hides it
   // in favor of the pattern picker; every other concept expects it visible) and clear any
   // leftover puzzle-board/puzzle-tray-mode classes/children — entering 'puzzle' below
@@ -2529,6 +2800,7 @@ function onSessionComplete() {
   // (onPuzzleComplete is used instead) but a concept switch away from 'puzzle' does not
   // otherwise touch sessionCompleteArea's own contents.
   sessionCompleteTitle.textContent = 'できたね！';
+  hidePuzzleFinal(); // KPD-1: つくろう の完成画面専用の絵と進み具合を、かたち/おおきさでは出さない
   puzzlePickAnotherBtn.hidden = true;
   sessionCompleteArea.hidden = false;
   resetDwellState();
@@ -2914,6 +3186,7 @@ function openSettings() {
   settingsPanel.hidden = false;
   settingsBtn.setAttribute('aria-expanded', 'true');
   puzzleSampleSettingRow.hidden = (currentConcept !== 'puzzle'); // defensive re-sync (§22)
+  puzzleSoundSettingRow.hidden = (currentConcept !== 'puzzle');
   renderRecords();
   if (scanMode) refreshSwitchScanItems();
 }
@@ -2970,6 +3243,7 @@ toggleAnimation.addEventListener('change', function() {
 // KAP-1' User Review Fix §24: switching mid-puzzle only changes what's displayed —
 // placed pieces/progress/elapsed time/task are all untouched (renderPuzzleSample() only
 // rebuilds #puzzleSamplePreview's own content from the still-unchanged currentPatternId).
+togglePuzzleSound.addEventListener('change', function() { puzzleSoundEnabled = togglePuzzleSound.checked; saveSettings(); }); // KPD-1
 togglePuzzleSample.addEventListener('change', function() {
   puzzleShowSample = togglePuzzleSample.checked;
   saveSettings();
@@ -3207,6 +3481,7 @@ toggleTts.checked = ttsEnabled;
 toggleAnimation.checked = animationEnabled;
 document.body.classList.toggle('no-animation', !animationEnabled);
 togglePuzzleSample.checked = puzzleShowSample;
+togglePuzzleSound.checked = puzzleSoundEnabled;
 toggleScan.checked = false; // scanMode itself always starts OFF regardless of stored gazeEnabled
 scanSpeedRange.value = String(scanSpeed);
 countBtns.forEach(function(b) {
