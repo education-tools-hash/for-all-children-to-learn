@@ -1820,6 +1820,8 @@ function stopClock(){if(clockTimer){clearInterval(clockTimer);clockTimer=null;}i
 // esc: 予定名(利用者入力)をinnerHTMLへ入れる前に無害化する。& を最初に置換し(二重置換を避ける)、
 // & < > " ' の5文字を文字参照へ置き換える。空・未設定の値は空文字を返す。
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+// fmtRemain: 案内に出す残り時間の文。60分未満は従来どおり「○分」、60分以上は「○時間」または「○時間○分」。
+function fmtRemain(m){if(m<60)return m+'分';const h=Math.floor(m/60),r=m%60;return h+'時間'+(r?r+'分':'');}
 function updateAutoTimeInfo(){
   if(activeTab!=='viewer') return;
   const el=document.getElementById('auto-time-info');
@@ -1832,11 +1834,11 @@ function updateAutoTimeInfo(){
   if(hasTime){
     if(currentIdx>=0){
       const cur=items[currentIdx];
-      const rem=remainMin!=null?'あと'+remainMin+'分':'';
+      const rem=remainMin!=null?'あと'+fmtRemain(remainMin):'';
       html+='<div class="now-info"><div class="now-info-label">▶ いまやっていること</div><div class="now-info-main">'+esc(cur.label)+'</div>'+(rem?'<div class="now-info-sub">'+rem+'</div>':'')+'</div>';
     }
     if(nextItem){
-      const rem=(currentIdx<0&&remainMin!=null)?'あと'+remainMin+'分でスタート':'';
+      const rem=(currentIdx<0&&remainMin!=null)?'あと'+fmtRemain(remainMin)+'でスタート':'';
       html+='<div class="next-info"><div class="next-info-label">次は</div><div class="next-info-main">'+esc(nextItem.label)+'</div>'+(rem?'<div class="next-info-sub">'+rem+'</div>':'')+'</div>';
     }
   }
