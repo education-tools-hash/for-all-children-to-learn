@@ -543,6 +543,8 @@
      開閉する。 */
   .changelog-date-group { list-style: none; }
   .changelog-date-heading { padding: 0 0 6px; border-bottom: 1px solid #ece8e0; margin-bottom: 8px; }
+  /* 日付見出しに付けるバッジ(同じ種別の項目が2件以上の日)。見出し自体のレイアウトは変えず、日付の横に1つ置く */
+  .changelog-date-heading .changelog-badge { margin-left: 8px; }
   .changelog-date-group .changelog-date { font-size: 12px; }
   .changelog-date-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 
@@ -2816,9 +2818,9 @@ function escapeChangelog(s) {
 
 // 1件分のHTML。details があれば「クリックで開く内訳」にする。
 // (「バグを修正しました」だけでは何が直ったか分からない、という声を受けた対応)
-// opts.showDate === true のときは項目の先頭に日付を出す(最新3件用。TOP-RENEWAL-D3
-// User Review指摘)。アコーディオン内は日付見出し(changelogDateGroupHTML)が既に
-// あるため出さない。Array.prototype.mapから呼ばれると第2引数はindex(数値)になるが、
+// opts.showDate === true のときは項目の先頭に日付を出す(TOP-RENEWAL-D3 User Review指摘で
+// 最新3件用に追加。CHANGELOG-DATE-HEADING-1以降は最新3件も日付見出し(changelogDateGroupHTML)を
+// 使うため、現在は呼び出し側がない)。Array.prototype.mapから呼ばれると第2引数はindex(数値)になるが、
 // 数値は showDate を持たないので従来どおり日付なしになる。
 // CHANGELOG-SAME-DAY-APP-GROUP-1: 同日・同アプリのまとめ項目(generate.jsがentriesを付けたもの)。
 // 見出し「「アプリ名」を更新しました」+件数のボタン(既存の詳細トグルと同じ部品)を押すと、各記録の
@@ -2860,7 +2862,12 @@ function changelogItemHTML(item, opts) {
     ? `
     <span class="changelog-date">${escapeChangelog(item.date)}</span>`
     : '';
-  const head = `${dateHTML}
+  // opts.hideBadge === true: 日付見出しに同じ種別のバッジを1回だけ付けた日の項目。項目側のバッジは省く
+  // (種別が混在する日・1件だけの日は省かない)。
+  const hideBadge = !!(opts && opts.hideBadge === true);
+  const head = hideBadge
+    ? dateHTML
+    : `${dateHTML}
     <span class="changelog-badge ${item.type}">${labelForType(item.type)}</span>`;
 
   if (Array.isArray(item.entries) && item.entries.length > 0) {
@@ -2888,7 +2895,7 @@ function changelogItemHTML(item, opts) {
         <span>${escapeChangelog(item.text)}</span>
         <span class="changelog-detail-hint">
           <span class="changelog-detail-count">${item.updateCount}件</span>
-          <span class="changelog-detail-arrow">▼</span>
+          <span class="changelog-detail-arrow" aria-hidden="true">▼</span>
         </span>
       </button>
       <ul class="changelog-details">${details}</ul>
@@ -2910,15 +2917,33 @@ function toggleChangelogDetails(btn) {
 // 3段階のtoggleにしてUXを複雑にしない)、常に展開表示する。
 function changelogDateGroupHTML(dateItems) {
   const date = dateItems[0].date;
+  // その日の項目が2件以上で、種別がすべて同じなら、バッジは日付見出しに1回だけ付け、
+  // 項目側は省く。種別が混在する日と1件だけの日は、項目側にバッジを残す(従来どおり)。
+  const sharedType = dateItems.length >= 2 && dateItems.every(i => i.type === dateItems[0].type)
+    ? dateItems[0].type : null;
+  const headingBadge = sharedType
+    ? `
+        <span class="changelog-badge ${sharedType}">${labelForType(sharedType)}</span>`
+    : '';
   return `
     <li class="changelog-date-group">
       <div class="changelog-date-heading" role="heading" aria-level="4">
-        <span class="changelog-date">${escapeChangelog(date)}</span>
+        <span class="changelog-date">${escapeChangelog(date)}</span>${headingBadge}
       </div>
       <ul class="changelog-date-items">
-        ${dateItems.map(changelogItemHTML).join('')}
+        ${dateItems.map(item => changelogItemHTML(item, { hideBadge: !!sharedType })).join('')}
       </ul>
     </li>`;
+}
+
+// 項目を日付ごとにまとめる(Mapで挿入順=並び順を保つ)。履歴と最新のお知らせの両方で使う。
+function changelogGroupByDate(items) {
+  const byDate = new Map();
+  items.forEach(item => {
+    if (!byDate.has(item.date)) byDate.set(item.date, []);
+    byDate.get(item.date).push(item);
+  });
+  return [...byDate.values()];
 }
 
 function renderChangelog() {
@@ -2940,12 +2965,7 @@ function renderChangelog() {
   list.innerHTML = groups.map((g, i) => {
     // 月グループ内をさらに同一日付(item.date)単位でグループ化。source order
     // を維持するため、Map(挿入順を保持)で日付ごとにitemsを集める。
-    const byDate = new Map();
-    g.items.forEach(item => {
-      if (!byDate.has(item.date)) byDate.set(item.date, []);
-      byDate.get(item.date).push(item);
-    });
-    const dateGroupsHTML = [...byDate.values()].map(changelogDateGroupHTML).join('');
+    const dateGroupsHTML = changelogGroupByDate(g.items).map(changelogDateGroupHTML).join('');
 
     return `
     <li class="changelog-month-group">
@@ -3155,7 +3175,9 @@ function matchCard(card, query) {
 function renderLatestNotices() {
   const list = document.getElementById('changelogLatest');
   if (!list) return;
-  list.innerHTML = CHANGELOG.slice(0, 3).map(item => changelogItemHTML(item, { showDate: true })).join('');
+  // 項目は従来どおり先頭3件(数も順番も変えない)。同じ日付が続くときは、日付見出しを1回だけ出し、
+  // その下に項目を並べる(履歴内と同じ changelogDateGroupHTML。見出しは aria-level 4)。
+  list.innerHTML = changelogGroupByDate(CHANGELOG.slice(0, 3)).map(changelogDateGroupHTML).join('');
 }
 
 renderChangelog();

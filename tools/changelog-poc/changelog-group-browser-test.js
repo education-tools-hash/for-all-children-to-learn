@@ -62,7 +62,7 @@ const groupState = ({ sel, nth }) => {
   return {
     head: btn.querySelector('span').textContent, count: btn.querySelector('.changelog-detail-count').textContent,
     expanded: btn.getAttribute('aria-expanded'), controls: btn.getAttribute('aria-controls'), listFound: !!list && li.contains(list),
-    visible: !!list && getComputedStyle(list).display !== 'none', h: r.height, badge: li.querySelector(':scope > .changelog-badge').textContent,
+    visible: !!list && getComputedStyle(list).display !== 'none', h: r.height, badge: (li.querySelector(':scope > .changelog-badge') || li.closest('.changelog-date-group').querySelector('.changelog-date-heading .changelog-badge')).textContent,
     entries: list ? Array.from(list.querySelectorAll(':scope > .changelog-group-entry')).map((e) => ({ badge: e.querySelector('.changelog-badge').textContent, cls: e.querySelector('.changelog-badge').className, text: e.querySelector('.changelog-group-entry-text').textContent })) : []
   };
 };
@@ -102,9 +102,10 @@ async function runVariant(browser, URL, variant) {
 
     /* ---- L: the「最新3件」area ---- */
     // (the toggle button itself also has class changelog-text, so a toggle item is read from its first <span>)
-    const latest = await page.evaluate(() => Array.from(document.querySelectorAll('#changelogLatest > li')).map((li) => {
+    // (DATE-HEADING-1: 「最新3件」is now date groups -> items; the date now sits in the enclosing group's heading)
+    const latest = await page.evaluate(() => Array.from(document.querySelectorAll('#changelogLatest .changelog-item')).map((li) => {
       const toggle = li.querySelector('.changelog-detail-toggle');
-      return { date: (li.querySelector('.changelog-date') || {}).textContent, text: (toggle ? toggle.querySelector('span') : li.querySelector('.changelog-text')).textContent, group: li.classList.contains('is-group') };
+      return { date: li.closest('.changelog-date-group').querySelector('.changelog-date').textContent, text: (toggle ? toggle.querySelector('span') : li.querySelector('.changelog-text')).textContent, group: li.classList.contains('is-group') };
     }));
     ok(tag + ' L1 最新3件 = the first 3 items of the data, groups as one item: ' + latestExp.map((x) => x.date.replace(/^\d+年/, '') + (x.group ? '(group)' : '')).join(', '), J(latest) === J(latestExp), J(latest) + ' vs ' + J(latestExp));
     const latestControls = [];
