@@ -889,6 +889,11 @@
   }
   .mission-feedback.correct { color: #2E7D32; background: #E8F5E9; }
   .mission-feedback.wrong   { color: #C62828; background: #FFEBEE; }
+  /* 段階ヒント(Phase 1-B): 3回目に、正解を含む「時」の段だけを光らせる(答えのセル自体は光らせない) */
+  .timetable tr.hint-row-glow td { background: #FFF59D; box-shadow: inset 0 3px 0 #FF8F00, inset 0 -3px 0 #FF8F00; }
+  .timetable tr.hint-row-glow td:first-child { box-shadow: inset 3px 3px 0 #FF8F00, inset 0 -3px 0 #FF8F00; }
+  .timetable tr.hint-row-glow td:last-child { box-shadow: inset -3px 3px 0 #FF8F00, inset 0 -3px 0 #FF8F00; }
+  #denkoboard-body > div.hint-row-glow { background: #4a3a00; box-shadow: inset 0 0 0 3px #FFEB3B; }
   .mission-next-btn {
     margin-top: 10px;
     padding: 14px 32px;
@@ -2047,7 +2052,11 @@
       <button onclick="findNext()" class="sim-btn primary" style="flex:0;margin-top:18px;padding:10px 18px;">
         🔍 さがす
       </button>
+      <button id="btn-use-now" onclick="useNowTime()" class="sim-btn warning" style="flex:0;margin-top:18px;padding:10px 18px;min-height:44px;">
+        🕐 いまの じかんを つかう
+      </button>
     </div>
+    <div id="now-used-label" role="status" style="margin-top:10px;font-size:14px;font-weight:700;color:#555;"></div>
     <div id="next-result" style="margin-top:14px;font-size:15px;min-height:40px;font-weight:700;"></div>
   </div>
 </div>
@@ -2872,7 +2881,7 @@ document.addEventListener('click', function(e) {
 
 
 // ========================= ミッション（タブ1の問題） =========================
-let missionState = { active:false, answer:null, type:'chip', score:0, total:0, cancelled:null };
+let missionState = { active:false, answer:null, type:'chip', score:0, total:0, cancelled:null, wrongCount:0 };
 
 function fmtTime(h, m) { return h + 'じ' + (m<10?'0'+m:m) + funOrPun(m); }
 
@@ -2990,6 +2999,7 @@ function newMission(opts) {
   missionState.hint = m.hint;
   missionState.cancelled = m.cancelled || null;
   missionState.answered = false;
+  missionState.wrongCount = 0;   // 新しい問題に移ったら、間違えた回数は数え直す
 
   document.getElementById('mission-text').innerHTML = m.text;
   document.getElementById('mission-feedback').textContent = '';
@@ -3022,6 +3032,71 @@ function newMission(opts) {
   if(!silent && ttsOn()) speak(document.getElementById('mission-text').textContent);
 }
 
+// ========================= 段階ヒント（Phase 1-B） =========================
+// 間違えた回数(missionState.wrongCount)に応じて、ヒントを少しずつ出す。出題ロジック・時刻表データは変えない。
+// 今あるヒント文(missionState.hint)は最後の段階として残す。方向(うえ／した・あと／まえ)は、
+// 選んだ時刻と正解の位置関係から決める(表は上が早い時刻、下が遅い時刻)。
+const HINT_GLOW_NOTE = 'ひかっている だんを みてみよう！';
+function missionHintFor(n, wrongH, wrongM) {
+  const lv = currentTTLevel;
+  const base = missionState.hint || 'もういちど かんがえてみよう！';
+  const stage = Math.min(n, 3);
+  const a = missionState.answer;
+  let dirTime = '', dirRow = '', sameRow = false;
+  if(a && wrongH != null) {
+    const later = a.h*60 + a.m > wrongH*60 + wrongM;     // 正解が、選んだ時刻より あと か
+    dirTime = later ? 'もっと あとの じかんだよ' : 'もっと まえの じかんだよ';
+    sameRow = (a.h === wrongH);
+    dirRow = a.h > wrongH ? 'もっと したの だんだよ' : 'もっと うえの だんだよ';
+  }
+  let text = base, glowHour = null;
+  if(lv === 1) {
+    if(stage === 1) text = sameRow ? 'おなじ だんの なかだよ。' + dirTime : dirRow;
+    else if(stage === 2) text = base;
+    else { text = base + ' ' + HINT_GLOW_NOTE; glowHour = a.h; }
+  } else if(lv === 2) {
+    if(stage === 1) text = dirTime;
+    else if(stage === 2) text = base;
+    else { text = base + ' ' + HINT_GLOW_NOTE; glowHour = a.h; }
+  } else if(lv === 3) {
+    if(stage === 1) text = dirTime;
+    else if(stage === 2) text = 'あるく じかんを たしたかな？';
+    else text = base;
+  } else if(lv === 4) {
+    if(missionState.type === 'choice') {            // おくれ（4択）
+      text = stage === 1 ? 'おくれると あとの じかんに なるよ' : base;
+    } else {                                        // うんきゅう
+      if(stage === 1) text = dirTime;
+      else if(stage === 2) text = base;
+      else { text = base + ' ' + HINT_GLOW_NOTE; glowHour = a.h; }
+    }
+  }
+  return { text, glowHour };
+}
+
+function clearHintRow() {
+  document.querySelectorAll('.hint-row-glow').forEach(el => el.classList.remove('hint-row-glow'));
+}
+function glowHintRow(hour) {
+  clearHintRow();
+  const sel = currentRoute === 'train' ? '#denkoboard-body > div[data-hour="' + hour + '"]' : '#timetable-body tr[data-hour="' + hour + '"]';
+  const el = document.querySelector(sel);
+  if(el) el.classList.add('hint-row-glow');
+}
+
+// 間違えたときの共通処理: 回数を数え、表示するヒントを決め、(読み上げオンなら)表示した文をそのまま読む。
+function showMissionWrongHint(fb, wrongH, wrongM) {
+  missionState.wrongCount++;
+  const hint = missionHintFor(missionState.wrongCount, wrongH, wrongM);
+  const shown = 'ちがうよ。' + hint.text;
+  fb.textContent = '😢 ' + shown;
+  fb.className = 'mission-feedback wrong';
+  if(hint.glowHour != null) glowHintRow(hint.glowHour);
+  playWrongSound();
+  // 既存の読み上げと同じ判定(ttsOn)とタイミング(300ms)。speak()が前の読み上げを止めるので、重ならない。
+  if(ttsOn()) setTimeout(() => speak(shown), 300);
+}
+
 function answerMissionChip(h, m, chipEl) {
   if(!missionState.active || missionState.type !== 'chip' || missionState.answered) return false;
   const a = missionState.answer;
@@ -3039,10 +3114,7 @@ function answerMissionChip(h, m, chipEl) {
   } else {
     chipEl.classList.add('chip-wrong');
     setTimeout(()=>chipEl.classList.remove('chip-wrong'), 600);
-    fb.innerHTML = '😢 ちがうよ。' + (missionState.hint || 'もういちど かんがえてみよう！');
-    fb.className = 'mission-feedback wrong';
-    playWrongSound();
-    if(ttsOn()) setTimeout(()=>speak('ちがうよ。もういちど！'), 300);
+    showMissionWrongHint(fb, h, m);
   }
   updateMissionScore();
   return true; // ミッション処理した
@@ -3064,9 +3136,7 @@ function answerMissionChoice(idx, btn) {
   } else {
     btn.classList.add('wrong');
     setTimeout(()=>btn.classList.remove('wrong'), 800);
-    fb.innerHTML = '😢 ちがうよ。' + (missionState.hint || '');
-    fb.className = 'mission-feedback wrong';
-    playWrongSound();
+    showMissionWrongHint(fb, null, null);
   }
   updateMissionScore();
 }
@@ -3108,6 +3178,7 @@ function selectFreeMode(btn) {
   missionState.active = false;
   missionState.cancelled = null;
   missionState.answered = false;
+  missionState.wrongCount = 0;
   document.getElementById('mission-text').innerHTML = '🔍 じゆうに じこくひょうを みてみよう！じこくを タップすると つぎの びんが わかるよ。';
   document.getElementById('mission-feedback').textContent = '';
   document.getElementById('mission-feedback').className = 'mission-feedback';
@@ -3191,6 +3262,7 @@ function renderDenkoboard() {
   data.data.forEach(row => {
     const rowEl = document.createElement('div');
     rowEl.style.cssText = 'display:flex;align-items:stretch;border-bottom:1px solid #2a2a2a;';
+    rowEl.dataset.hour = row.hour;
 
     // 時（じ）列
     const hourEl = document.createElement('div');
@@ -3246,6 +3318,9 @@ function renderDenkoboard() {
 function buildHourMinSelects() {
   const hSel = document.getElementById('now-hour');
   const mSel = document.getElementById('now-min');
+  [hSel, mSel].forEach(sel => sel.addEventListener('change', () => {
+    document.getElementById('now-used-label').textContent = '';   // 手で選び直したら「いまは」の表示は消す
+  }));
   for(let h=6;h<=21;h++) {
     const o = document.createElement('option');
     o.value=h; o.textContent=h+'じ';
@@ -3286,6 +3361,7 @@ function renderTimetable(route) {
   const cx = missionState.cancelled;
   data.data.forEach(row => {
     const tr = document.createElement('tr');
+    tr.dataset.hour = row.hour;
     const mins = row.mins.map(m => {
       const isCancelled = cx && cx.h === row.hour && cx.m === m;
       const cls = isCancelled ? ' chip-cancelled' : '';
@@ -3337,7 +3413,31 @@ function selectTime(h, m, icon) {
   info.querySelector('span').textContent = icon || (currentRoute==='bus'?'🚌':'🚃');
 }
 
+// 「いまの じかんを つかう」: 端末の実際の時刻を入れて、そのまま次の便を探す(通信はしない)。
+// プルダウンは5分刻み・6〜21時のまま。実際の時刻がその中に無いときは、その値を一時的な選択肢として足す。
+function ensureTempOption(sel, value, text) {
+  if([...sel.options].some(o => parseInt(o.value) === value)) return;
+  const o = document.createElement('option');
+  o.value = value; o.textContent = text; o.dataset.temp = '1';
+  const after = [...sel.options].find(x => parseInt(x.value) > value);
+  sel.insertBefore(o, after || null);
+}
+function useNowTime(nowDate) {
+  const d = nowDate || new Date();
+  const h = d.getHours(), m = d.getMinutes();
+  const hSel = document.getElementById('now-hour'), mSel = document.getElementById('now-min');
+  hSel.querySelectorAll('option[data-temp]').forEach(o => o.remove());
+  mSel.querySelectorAll('option[data-temp]').forEach(o => o.remove());
+  ensureTempOption(hSel, h, h + 'じ');
+  ensureTempOption(mSel, m, (m<10?'0':'') + m + funOrPun(m));
+  hSel.value = String(h); mSel.value = String(m);
+  findNext();
+  // findNext()は表示をいったん消すので、そのあとで「使った時刻」を出す(端末の時刻がずれていても気づけるように)
+  document.getElementById('now-used-label').textContent = '🕐 いまは ' + fmtTime(h, m);
+}
+
 function findNext() {
+  document.getElementById('now-used-label').textContent = '';
   const h = parseInt(document.getElementById('now-hour').value);
   const m = parseInt(document.getElementById('now-min').value);
   const route = TIMETABLE[currentRoute];
@@ -3435,7 +3535,7 @@ const SCENARIOS_EX = [
   }
 ];
 
-let simState = { scenarioIdx:0, step:-1, running:false, userTimes:{} };
+let simState = { scenarioIdx:0, step:-1, running:false, userTimes:{}, stepWrong:0 };
 let customScenarioData = null; // 設定済みカスタムデータ
 
 function loadScenarioDesc(idx) {
@@ -3561,8 +3661,7 @@ function buildTimeSetupArea(s) {
           <div class="inline-clock-label" id="pre-clock-lbl-${i}">--:--</div>
         </div>
       </div>
-      <div style="font-size:12px;color:#777;margin-top:8px;">💡 ${st.ask.hint}</div>
-    </div>`;
+    </div>`;   // 計算のヒント(st.ask.hint)は、答える前から常には出さない（Phase 1-B。間違えたあとの段階ヒントで出す）
   });
   area.innerHTML = html;
   // draw initial clocks
@@ -3748,7 +3847,9 @@ function showStepInput(stepIdx) {
   const panel = document.getElementById('step-input-panel');
   panel.style.display = 'block';
   document.getElementById('step-question').textContent = '❓ ' + step.ask.question;
-  document.getElementById('step-input-hint').innerHTML = '💡 ヒント：' + step.ask.hint;
+  // 計算のヒントは答える前には出さない(2回目に間違えたとき、フィードバックの中で出す)。間違えた回数は問題ごとに数え直す
+  document.getElementById('step-input-hint').innerHTML = '';
+  simState.stepWrong = 0;
 
   // Pre-fill from step B if available (count ask index)
   const askIdx = SCENARIOS_EX[simState.scenarioIdx].steps.slice(0, stepIdx+1).filter(s=>s.ask).length - 1;
@@ -3809,15 +3910,18 @@ function submitStepTime() {
       setNowDo('🎉 せいかい！<br>「⏩ つぎへ」を おそう');
     }
   } else {
-    const hint2 = userTotal < correctTotal
-      ? `もうすこし <strong>おそい</strong> じかんに して みよう！`
-      : `もうすこし <strong>はやい</strong> じかんに して みよう！`;
+    // 段階ヒント(Phase 1-B): 1回目は方向、2回目以降は方向に加えて計算のヒント
+    simState.stepWrong = (simState.stepWrong || 0) + 1;
+    const dirWord = userTotal < correctTotal ? 'おそい' : 'はやい';
+    const hint2 = `もうすこし <strong>${dirWord}</strong> じかんに して みよう！`;
+    const calcLine = simState.stepWrong >= 2 ? '💡 ヒント：' + step.ask.hint : '';
     fb.style.background = 'linear-gradient(135deg,#FFEBEE,#FFF3E0)';
     fb.style.color = 'var(--train)';
     fb.innerHTML = `<span style="font-size:28px;">🤔</span>
-      <div>うーん、もういちど かんがえてみよう！<br>${hint2}</div>`;
+      <div>うーん、もういちど かんがえてみよう！<br>${hint2}${calcLine ? '<br>' + ttbEscapeHtml(calcLine) : ''}</div>`;
     playWrongSound();
-    if(ttsOn()) setTimeout(()=>speak('もういちど かんがえてみよう'), 300);
+    // 読み上げは、表示した文をそのまま読む(既存のttsOn判定・300msのまま。speak()が前の読み上げを止める)
+    if(ttsOn()) setTimeout(()=>speak(fb.querySelector('div').innerText.replace(/\s*\n\s*/g, ' ')), 300);
     // keep input panel open
   }
 }
