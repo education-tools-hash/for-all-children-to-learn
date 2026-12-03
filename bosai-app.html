@@ -2789,14 +2789,14 @@ const quizData = [
     exp:'余震で鍋がずれて火事になることがある。揺れがおさまったらすぐ消そう。' },
   { q:'洪水の時、車で逃げるのは？', choices:['✅ 安全だから大丈夫','⚠️ 危険！水の中では使えない','🟡 場合による'], ans:1,
     exp:'水深30cmでも車は流される。浸水した道路での運転は命取りになることがある。' },
-  { q:'台風の時、外に出てはいけないのは？', choices:['🌀 台風の目のとき','⛅ 台風が来る前日','🌧️ 台風が接近・上陸しているとき'], ans:2,
-    exp:'台風接近・上陸中の外出は最も危険。台風の目は一時的に静かになるが、その後また暴風が来る。' },
+  { q:'たいふうが ちかづいて きたとき、そとに でても いい？', choices:['🚫 そとに でない','🌀 めが きたら でてもいい','🍃 かぜが よわい ときは でてもいい'], ans:0,
+    exp:'たいふうの めの なかは かぜが よわいけど、すこしあとに また つよい かぜが ふくよ。そとには でないよ。' },
   { q:'ひなん持ち出し袋に入れる飲み水は何日分？', choices:['半日分','1日分','3日分'], ans:2,
     exp:'最低3日分、できれば1週間分の水を用意しよう。1人1日3リットルが目安。' },
   { q:'災害用伝言ダイヤルの番号は？', choices:['110','119','171'], ans:2,
     exp:'171に電話→1（録音）→自宅の電話番号→メッセージ。家族で練習しておこう。' },
   { q:'洪水の時、安全なのはどれ？', choices:['🚶 ひざ以上の水の中を歩く','⬆️ 2階以上の高い場所にいる','🚗 車で移動する'], ans:1,
-    exp:'「垂直避難」が基本。水が来たら上へ！ひざ以上の水は歩いて渡れない。' },
+    exp:'みずが くる まえに ひなんじょへ にげるのが きほん。まにあわない ときは、いえの うえの かいに のぼろう。' },
   { q:'地震でエレベーターに乗っていたら？', choices:['⏸️ そのままいる','🔢 全部のボタンを押して最寄り階で降りる','🆘 緊急停止ボタンだけ押す'], ans:1,
     exp:'全部のボタンを押して、止まったかいですぐ降りよう。閉じ込められたら非常ボタンで助けを呼ぼう。' },
   { q:'台風が去った後、倒れた電線はどうする？', choices:['⚡ 片付けようとさわる','📞 電力会社や119番に連絡する','🏃 飛び越えて通る'], ans:1,
@@ -2816,9 +2816,11 @@ const quizData = [
 ];
 
 let quizAnswered = new Array(quizData.length).fill(null);
+let quizRecorded = false; // 全問回答後の記録は、1回の挑戦につき1回だけ
 
 function initQuiz() {
   quizAnswered = new Array(quizData.length).fill(null);
+  quizRecorded = false;
   renderQuiz();
 }
 
@@ -2881,7 +2883,10 @@ function updateQuizScore() {
   if (lbl)  lbl.textContent  = correct + ' / ' + answered + ' せいかい';
   if (answered === quizData.length) {
     checkQuizBadge(pct);
-    recordQuizResult();
+    if (!quizRecorded) {
+      quizRecorded = true;
+      recordQuizResult();
+    }
   }
 }
 
@@ -2892,7 +2897,7 @@ const BAG_ITEMS = [
   { id:'food',     emoji:'🍙', name:'たべもの',       essential:true,  reason:'エネルギーをたもつためにひつよう！' },
   { id:'firstaid', emoji:'🩹', name:'きゅうきゅうばこ', essential:true,  reason:'けがをしたときのために！' },
   { id:'radio',    emoji:'📻', name:'ラジオ',         essential:true,  reason:'ていでんでもじょうほうをあつめられる！' },
-  { id:'medicine', emoji:'💊', name:'くすり',         essential:false, reason:'もっていると安心。でもひつよう度はひとによる。' },
+  { id:'medicine', emoji:'💊', name:'くすり',         essential:true,  reason:'いつも のんでいる くすりは、ないと こまるよ。' },
   { id:'blanket',  emoji:'🛏️', name:'もうふ',         essential:false, reason:'あると便利！でも重くなる。' },
   { id:'snack',    emoji:'🍬', name:'おかし',         essential:false, reason:'気もちがラクになるけど、必須ではない。' },
   { id:'toy',      emoji:'🧸', name:'おもちゃ',       essential:false, reason:'もっていくと安心できる。でもかさばる。' },
@@ -2987,18 +2992,32 @@ function updateBagUI() {
   checkBtn.style.opacity = canCheck ? '1' : '0.5';
 }
 
-function checkBag() {
+// 判定：袋の容量の範囲で採点する。純粋関数（画面に依存しない）。
+//  total       = 満点（必須の数と袋の容量の小さいほう）
+//  perfect     = 選んだ必須の数が満点に届いた（＝容量いっぱいを必須で埋めた場合を含む）
+//  missed      = 満点に届かないとき「いれるとよかったもの」として出す必須（満点のときは空）
+//  overflow    = 満点でも袋に入りきらなかった必須（別の表示にする）
+function evaluateBag(selectedIds, capacity) {
   const essentials = BAG_ITEMS.filter(i => i.essential).map(i => i.id);
-  const selected = [...bagSelected];
-  const gotEssentials = essentials.filter(id => selected.includes(id));
-  const missed = essentials.filter(id => !selected.includes(id));
-  const unnecessary = selected.filter(id => {
+  const gotEssentials = essentials.filter(id => selectedIds.includes(id));
+  const notChosen = essentials.filter(id => !selectedIds.includes(id));
+  const unnecessary = selectedIds.filter(id => {
     const item = BAG_ITEMS.find(i => i.id === id);
     return item && !item.essential;
   });
+  const total = Math.min(essentials.length, capacity);
+  const score = Math.min(gotEssentials.length, total);
+  const perfect = score >= total;
+  return {
+    gotEssentials, unnecessary, score, total, perfect,
+    missed: perfect ? [] : notChosen,
+    overflow: perfect ? notChosen : []
+  };
+}
 
-  const score = gotEssentials.length;
-  const total = Math.min(essentials.length, bagCapacity);
+function checkBag() {
+  const ev = evaluateBag([...bagSelected], bagCapacity);
+  const { gotEssentials, missed, overflow, unnecessary, score, total } = ev;
   const pct = Math.round(score / total * 100);
 
   const resultEl = document.getElementById('bag-result');
@@ -3020,6 +3039,13 @@ function checkBag() {
   if (missed.length > 0) {
     msgHTML += `<div style="color:#EF9A9A;margin:10px 0 6px">❌ いれるとよかったもの：</div>`;
     missed.forEach(id => {
+      const item = BAG_ITEMS.find(i => i.id === id);
+      msgHTML += `<div style="margin:3px 0">${item.emoji} <strong>${item.name}</strong> — ${item.reason}</div>`;
+    });
+  }
+  if (overflow.length > 0) {
+    msgHTML += `<div style="color:#FFE082;margin:10px 0 6px">💡 リュックに はいりきらなかった、ほかの だいじな もの：</div>`;
+    overflow.forEach(id => {
       const item = BAG_ITEMS.find(i => i.id === id);
       msgHTML += `<div style="margin:3px 0">${item.emoji} <strong>${item.name}</strong> — ${item.reason}</div>`;
     });
@@ -3728,7 +3754,7 @@ const disasterData = {
     anim: buildFloodAnim,
     steps: [
       { n:1, html: '<strong>たいりょうのあめ</strong>がふると、かわに水がたまりすぎてしまいます。' },
-      { n:2, html: 'かわの水がどんどんふえて、<strong>ていぼう（둑）をこえて</strong>まちにあふれだします。' },
+      { n:2, html: 'かわの水がどんどんふえて、<strong>ていぼう（堤防）をこえて</strong>まちにあふれだします。' },
       { n:3, html: 'まちが水につかる「こうずい」は、家や道路をのみこんでしまいます。' },
       { n:4, html: 'おおあめのよほうがでたら、ひなんばしょをかくにんして<strong>はやめにひなん</strong>しましょう。' },
     ],
@@ -3771,11 +3797,10 @@ const disasterData = {
       { n:4, html: 'かざんばいは何百kmも遠くまでとんでいきます。すいこむと肺がきけんなので<strong>マスクが必須</strong>です。' },
     ],
     tips: [
-      { icon: '🚗', text: 'ひなんしじがでたらすぐくるまでにげる' },
       { icon: '😷', text: 'マスクやぬれたハンカチで口をふさぐ' },
       { icon: '🥽', text: 'かざんばいからめをまもるゴーグルをつける' },
       { icon: '📻', text: 'ラジオでさいしんじょうほうをかくにんする' },
-      { icon: '🏠', text: 'ひなんしじまでは頑丈な建物のなかにいる' },
+      { icon: '🏠', text: 'ひなんの しじが でたら したがおう。ちかくに ひなんできる じょうぶな たてものが あれば、なかに はいろう。' },
     ]
   },
   snow: {
@@ -5809,7 +5834,7 @@ const simData = {
         choices: [
           { text: '⬆️ 2かいへあがる', correct: true,
             feedback: 'せいかい！',
-            reason: '1階は浸水するリスクがある。水が来る前に上の階へ移動するのが垂直避難の基本。',
+            reason: 'まにあわない ときは、いえの うえの かいに のぼろう。ほんとうは、みずが くる まえに ひなんじょへ にげるのが きほん だよ。',
             consequence: null,
             howTo: '重要なものだけ持って2階以上へ。電気のコンセントも高い位置に移しておこう。' },
           { text: '🏃 はやめにひなんばしょへいく', correct: true,
@@ -5888,7 +5913,7 @@ const simData = {
       {
         situation: '【いえの2かいで】こうずいで道がみずにつかっている。ひなんじょへいきたい。',
         scene: buildFSScene2,
-        trivia: '💡 「垂直避難」は横（水平）でなく上（垂直）に逃げること。洪水ではとても有効な方法！',
+        trivia: '💡 みずが くる まえに ひなんじょへ にげるのが きほん。まにあわない ときに、うえの かいへ にげる ことを「垂直避難」と いうよ。',
         myAction: 'もし洪水で2階に逃げることになったら、何を持って上がる？今のうちリストアップしよう！',
         choices: [
           { text: '🆘 2かいでたすけをまつ', correct: true,
@@ -5974,31 +5999,31 @@ const simData = {
         ]
       },
       {
-        situation: '【夜・じたくで】台風のなか、いえにひびがはいった！',
+        situation: '【じたくで】たいふうが ちかづいている。まだ かぜは そんなに つよくない。',
         scene: buildTYScene2,
-        trivia: '💡 台風のとき、かぜが「ふいてくるほう」より「ふいていくほう」の窓がこわれやすい「負圧」という現象がある。',
-        myAction: 'いえのまわりの「壊れやすそうなもの」を今すぐ確認してみよう！',
+        trivia: '💡 たいふうの「め」の なかは かぜが よわいけど、すこしあとに また つよい かぜが ふくよ。',
+        myAction: 'おうちの ちかくの ひなんじょは どこかな？おうちの ひとと かくにんしよう！',
         choices: [
-          { text: '🏛️ ちかくのひなんじょへ（たいふうがさるまでまつ）', correct: true,
+          { text: '🏛️ かぜが つよくなる まえに、ひなんじょへ いく', correct: true,
             feedback: 'せいかい！',
-            reason: 'ひびが入った家は倒壊の危険がある。風が少し弱まったすきに避難しよう。',
+            reason: 'かぜが つよくなってからは、そとを あるくのが あぶないよ。つよくなる まえに うごこう。',
             consequence: null,
-            howTo: '風が少し弱い「台風の目」のタイミングを利用して、近くの避難所へ移動。' },
-          { text: '📱 119番・市役所へれんらくする', correct: true,
-            feedback: 'せいかい！',
-            reason: '家が危険な状態なら行政に助けを求めることも大切。状況を正確に伝えよう。',
-            consequence: null,
-            howTo: '119番に「家の壁にひびが入って危険」と伝える。自力での避難が難しい場合も相談を。' },
-          { text: '🌊 かわやうみをみにいく', correct: false,
-            feedback: 'きわめてきけん！',
-            reason: null,
-            consequence: '台風時の川や海は通常の何倍もの危険がある。見に行った人が流された事例が多数ある。',
-            howTo: '川・海・用水路からは絶対に近づかない。台風中は特に危険。' },
-          { text: '😴 そのままいえにいる', correct: false,
+            howTo: 'かぜが つよくなる まえに、おうちの ひとと ひなんじょへ いこう。' },
+          { text: '🌀 かぜが よわくなる「たいふうの め」を まって、ひなんする', correct: false,
             feedback: 'きけん！',
             reason: null,
-            consequence: 'ひびが入った家は余震・強風で倒壊する危険がある。そのままでいると下敷きになることも。',
-            howTo: '少しでも危険を感じたら迷わず避難。「大丈夫だろう」が命取りになる。' },
+            consequence: 'たいふうの めは、ほんの すこしの あいだだけ しずか。そのあと、また つよい かぜが ふくよ。',
+            howTo: 'たいふうの めを またずに、かぜが つよくなる まえに ひなんしよう。' },
+          { text: '🌊 かわや うみを みにいく', correct: false,
+            feedback: 'きわめてきけん！',
+            reason: null,
+            consequence: 'たいふうの ときの かわや うみは、とても あぶないよ。',
+            howTo: 'かわ・うみ・ようすいろには ぜったいに ちかづかない。' },
+          { text: '😴 そのまま いえで ねている', correct: false,
+            feedback: 'きけん！',
+            reason: null,
+            consequence: 'かぜが つよくなってから にげようとすると、そとは とても あぶないよ。',
+            howTo: 'ひなんが ひつようか、はやめに おうちの ひとと かくにんしよう。' },
         ]
       },
       {
@@ -6181,9 +6206,9 @@ const simDataExtra = {
           { text: '👀 ようすをみる', correct: false, feedback: 'あぶない！', reason: null,
             consequence: '噴火は急速に状況が悪化する。「少し見てから」では逃げ遅れる。',
             howTo: '噴火が見えたら即座に避難。様子見は命取りになる。' },
-          { text: '🏠 いえのなかにいる', correct: false, feedback: 'きけん！', reason: null,
-            consequence: '火山灰が積もると屋根が崩壊する危険がある。',
-            howTo: '避難指示が出たらすぐに家を出よう。' },
+          { text: '🏠 ひなんの しじが でても、いえに いる', correct: false, feedback: 'きけん！', reason: null,
+            consequence: 'ひなんの しじが でているのに にげないと、あぶないよ。しじに したがおう。',
+            howTo: 'ひなんの しじが でたら したがおう。ちかくに ひなんできる じょうぶな たてものが あれば、なかに はいろう。' },
           { text: '🏔️ やまをみにいく', correct: false, feedback: 'ぜったいダメ！', reason: null,
             consequence: 'ふんせきが時速300km以上で飛んでくる。山に近づくのは死に直結。',
             howTo: '山からできるだけ離れる方向に逃げよう。' },
@@ -6291,7 +6316,7 @@ const simDataExtra = {
             howTo: 'ドアに手を当てて熱くなければ静かに開ける。熱ければ開けずに別の方法を。' },
           { text: '🪟 まどからとびおりる', correct: false, feedback: 'きけん！', reason: null,
             consequence: '2階以上からの飛び降りは骨折や死亡につながる危険がある。',
-            howTo: 'シーツを使って降りるか、窓から救助を待とう。' },
+            howTo: 'にげられない ときは、まどから こえを だして、たすけを まとう。' },
           { text: '🏠 へやにとどまってたすけをまつ', correct: true, feedback: 'せいかい！',
             reason: 'ドアの隙間を濡れタオルで塞いで窓から助けを求める方が安全な場合もある。', consequence: null,
             howTo: 'ドアの隙間を塞ぎ、窓を少し開けて「助けてください！」と叫んで119番。' },
