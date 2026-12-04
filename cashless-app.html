@@ -6,7 +6,7 @@
 <title>キャッシュレス</title>
 <!-- seo-tags: 自動挿入 (generate.js) -->
 <link rel="canonical" href="https://donomana.jp/app-details/cashless-app-detail.html">
-<meta name="description" content="スマホで支払うキャッシュレス決済の流れを、れんしゅう用のお金で疑似体験する教材です。「バーコードを見せて払う」「QRコードを読み取って払う」「ともだちにおくる（そうきん）」「ばんごうをいれる」の4つの体験で、商品を選ぶ・ 特別支援教育向けの無料Webアプリ。インストール不要でブラウザからすぐ使えます。">
+<meta name="description" content="スマホで支払うキャッシュレス決済の流れを、れんしゅう用のお金で疑似体験する教材です。「バーコードを見せて払う」「QRコードを読み取って払う」「ともだちにおくる（そうきん）」「ばんごうをいれる」「チャージする」の5つの体験 特別支援教育向けの無料Webアプリ。インストール不要でブラウザからすぐ使えます。">
 <!-- /seo-tags -->
 <!-- gaze-shared-css: 自動挿入 (generate.js) -->
 <style>
@@ -72,7 +72,7 @@
 <!-- /design-tokens -->
 <style>
   /* ==========================================================================
-     キャッシュレス (cashless-app) — Phase 1（土台＋体験1 バーコード＋体験2 QRコード）＋2台読み取り＋Phase 2（体験3 そうきん＋体験4 ばんごう）
+     キャッシュレス (cashless-app) — Phase 1（土台＋体験1 バーコード＋体験2 QRコード）＋2台読み取り＋Phase 2（体験3 そうきん＋体験4 ばんごう）＋Phase 3（チャージ）
      キャッシュレス決済の「操作」を、れんしゅう用のお金で疑似体験する教材。
      - 実際のお金・決済ネットワーク・通信は使わない（完全オフライン。2台のやり取りは光学読み取りのみ）。
      - バーコード（Code128）／QRは実際に読み取れるが、どのまな専用形式（DMC1… / DMCASH1:…）。実在の決済形式
@@ -83,6 +83,8 @@
        Help のみ Help/Usage Guide Standard に従い本ファイルで Lock→FS→Help の順に置く。
      - Phase 2: 友だちへの送金（相手は固定4人・名前と色の丸だけ。写真は使わない）と、ワンタイムパスワード（OTP）の練習。
        番号はその場で乱数で作る練習用で、実在の認証・SMS とは無関係。通信も保存もしない（学習記録には相手の名前を入れない）。
+     - Phase 3: チャージ（おうちの ひとから もらった げんきんを スマホの おかねに いれる。入るだけの一方向）。
+       残高には上限があり（支援者が設定）、こえるときは「あと ◯◯えん まで」と案内して選び直せる。ばんごうは付けない。
      - 設定入口は共通A11yパネルの SETTINGS_PROXY のみ (#cashlessSettingsBtn は常に非表示)。
      ========================================================================== */
   *, *::before, *::after { box-sizing: border-box; }
@@ -278,6 +280,7 @@
   .history-list li { background: #fff; border-radius: 12px; border: 2px solid var(--dm-color-border, #C9D3D0); padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 1.125rem; }
   .history-list .h-what { font-weight: 800; }
   .history-list .h-amt { font-weight: 900; color: #B5453C; }
+  .history-list .h-amt.plus { color: var(--dm-color-primary-dark, #00857B); }
   .history-list .h-left { color: var(--dm-color-sub, #5E6D78); }
 
   /* ---------- gaze dwell ring (Gaze Standard §11.2): a ring around the target, never over its label ---------- */
@@ -320,7 +323,6 @@
   .inline-confirm { margin-top: 8px; }
 
   /* ---------- 体験3 そうきん / 体験4 ばんごう (Phase 2) ---------- */
-  .home-menu > .menu-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .friend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .friend-btn {
     min-height: 120px; border-radius: 14px; border: 3px solid var(--dm-color-border, #C9D3D0); background: #fff;
@@ -743,6 +745,7 @@
         <button type="button" class="big-btn menu-btn" id="goBarcode"><span class="emoji" aria-hidden="true">🛒</span>バーコードで はらう</button>
         <button type="button" class="big-btn menu-btn" id="goQr"><span class="emoji" aria-hidden="true">📱</span>QRコードで はらう</button>
         <button type="button" class="big-btn menu-btn" id="goTransfer"><span class="emoji" aria-hidden="true">💌</span>ともだちに おくる（そうきん）</button>
+        <button type="button" class="big-btn menu-btn" id="goCharge"><span class="emoji" aria-hidden="true">💳</span>チャージする（おかねを いれる）</button>
       </div>
       <div class="actions">
         <button type="button" class="big-btn secondary menu-btn history" id="goHistory"><span class="emoji" aria-hidden="true">📜</span>とりひきりれき</button>
@@ -903,9 +906,9 @@
     <section class="screen" id="scrDone" data-screen="done" aria-labelledby="hDone" hidden>
       <h2 class="screen-title" id="hDone" tabindex="-1">はらいました</h2>
       <div class="panel">
-        <div class="panel-row"><span class="k" id="doneKShop">おみせ</span><span class="v" id="doneShop"></span></div>
+        <div class="panel-row" id="doneRowShop"><span class="k" id="doneKShop">おみせ</span><span class="v" id="doneShop"></span></div>
         <div class="panel-row"><span class="k" id="doneKPaid">はらった おかね</span><span class="v big" id="donePaid"></span></div>
-        <div class="panel-row"><span class="k">のこりの おかね</span><span class="v big" id="doneLeft"></span></div>
+        <div class="panel-row"><span class="k" id="doneKLeft">のこりの おかね</span><span class="v big" id="doneLeft"></span></div>
       </div>
       <p class="notice good" id="doneNote" role="status" hidden></p>
       <div class="actions">
@@ -970,6 +973,45 @@
         <button type="button" class="speak-btn" id="tfConfirmSpeak" aria-label="もういちど きく">🔊</button>
         <button type="button" class="big-btn secondary" id="tfFix">なおす</button>
         <button type="button" class="big-btn" id="tfSend">おくる</button>
+      </div>
+    </section>
+
+    <!-- ===== チャージ（Phase 3）: おうちの ひとから もらった げんきんを、スマホの おかねに いれる。入るだけの一方向。ばんごうは付けない ===== -->
+    <section class="screen" id="scrChAmount" data-screen="ch-amount" aria-labelledby="hChAmount" hidden>
+      <div class="back-row"><button type="button" class="back-btn" data-back="home">← もどる</button></div>
+      <h2 class="screen-title" id="hChAmount" tabindex="-1">いくら チャージする？</h2>
+      <p class="lead">おうちの ひとから もらった おかねを、スマホに いれよう</p>
+      <div class="panel">
+        <div class="panel-row"><span class="k">1かいに</span><span class="v" id="chLimit"></span></div>
+        <div class="panel-row"><span class="k">いっぱいまで</span><span class="v" id="chRoom"></span></div>
+      </div>
+      <p class="notice" id="chAmountNotice" role="status" hidden></p>
+      <div class="actions"><button type="button" class="big-btn secondary" id="chFitBtn" hidden></button></div>
+      <div id="chKeypadArea">
+        <div class="amount-display" id="chAmountDisplay" aria-live="polite"></div>
+        <div class="keypad" id="chKeypad" role="group" aria-label="すうじの ボタン"></div>
+      </div>
+      <div id="chChoiceArea" hidden>
+        <div class="choice-grid" id="chChoices"></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="speak-btn" id="chAmountSpeak" aria-label="もういちど きく">🔊</button>
+      </div>
+    </section>
+
+    <section class="screen" id="scrChConfirm" data-screen="ch-confirm" aria-labelledby="hChConfirm" hidden>
+      <div class="back-row"><button type="button" class="back-btn" data-back="ch-amount">← もどる</button></div>
+      <h2 class="screen-title" id="hChConfirm" tabindex="-1">チャージする まえに たしかめよう</h2>
+      <div class="panel">
+        <p class="confirm-question"><span class="who" id="chConfAmount"></span> を チャージします。</p>
+        <div class="panel-row"><span class="k">いまの おかね</span><span class="v" id="chConfNow"></span></div>
+        <div class="panel-row"><span class="k">チャージの あとの おかね</span><span class="v big" id="chConfAfter"></span></div>
+      </div>
+      <p class="notice" id="chConfirmNotice" role="status" hidden></p>
+      <div class="actions">
+        <button type="button" class="speak-btn" id="chConfirmSpeak" aria-label="もういちど きく">🔊</button>
+        <button type="button" class="big-btn secondary" id="chFix">なおす</button>
+        <button type="button" class="big-btn" id="chGo">チャージする</button>
       </div>
     </section>
 
@@ -1184,6 +1226,17 @@
     <p class="note">「1だいで」の れんしゅうで つかいます。ONのとき、ときどき となりの おみせの QRを よんでしまう れんしゅうが でます。かくにん がめんで おみせの なまえが ちがうことに きづいて「なおす」を えらびます。「なんいどに あわせる」は むずかしい だけ ON です。</p>
   </div>
   <div class="row">
+    <p class="row-label" id="lblCap">チャージの うえ（スマホの おかねの いっぱい）</p>
+    <div class="btn-group" role="group" aria-labelledby="lblCap">
+      <button type="button" class="opt-btn" data-cap="auto" aria-pressed="false">なんいどに あわせる</button>
+      <button type="button" class="opt-btn" data-cap="1000" aria-pressed="false">1,000えん</button>
+      <button type="button" class="opt-btn" data-cap="3000" aria-pressed="false">3,000えん</button>
+      <button type="button" class="opt-btn" data-cap="10000" aria-pressed="false">10,000えん</button>
+      <button type="button" class="opt-btn" data-cap="30000" aria-pressed="false">30,000えん</button>
+    </div>
+    <p class="note">スマホの おかねが この きんがくに なると、それいじょうは チャージ できません（こえる ときは「あと ◯◯えん まで」と おしえて、えらびなおせます）。「なんいどに あわせる」は、やさしい 1,000えん、ふつう 3,000えん、むずかしい 10,000えん です。「はじめの おかね」より ちいさくは なりません。</p>
+  </div>
+  <div class="row">
     <p class="row-label" id="lblOtpDigits">ばんごうの けたすう（そうきん・QRの ばんごう）</p>
     <div class="btn-group" role="group" aria-labelledby="lblOtpDigits">
       <button type="button" class="opt-btn" data-otp-digits="4" aria-pressed="false">4けた</button>
@@ -1299,9 +1352,11 @@
   <p>お店の QRコードを よみとり、いわれた きんがくを じぶんで いれます。はらう まえに「お店の なまえ」と「きんがく」が あっているかを たしかめるのが ポイントです。</p>
   <h4>ともだちに おくる（そうきん）</h4>
   <p>あいてを 1人 えらび、おくる きんがくを きめ、「◯◯に ◯◯えん おくります」を たしかめて おくります。じぶんの おかねだけが へる、おくる だけの れんしゅうです（あいての おかねは ひょうじ しません）。おくる まえには、まいかい ばんごうを いれます。あいては 4人で、なまえと いろの まるだけです。</p>
+  <h4>チャージする</h4>
+  <p>おうちの ひとから もらった おかね（げんきん）を、スマホの おかねに いれる れんしゅうです。きんがくを えらび、たしかめて、チャージします。いれられる おかねには うえが あります（せっていで かえられます）。うえを こえるときは、「あと ◯◯えん まで」と おしえて くれるので、えらびなおせます。チャージは おかねが はいる だけなので、ばんごうは いれません。ほんものの おかねは うごきません。</p>
   <h4>ばんごう（ワンタイムパスワード）</h4>
   <p>おかねが ほかの ひとに わたる とき、じぶんだと たしかめる ために、その つど あたらしい ばんごうが とどきます。とどいた ばんごうを みて、いれます。ばんごうは じぶんだけの ひみつです。だれかに「おしえて」と いわれても、おしえません。まよったら「おとなに きく」。ばんごうは れんしゅう用で、ほんものの にんしょうとは かんけい ありません。まちがえても おこりません。もういちど みて、いれなおせます。じかんが すぎたら あたらしい ばんごうを だせます（スイッチ・しせんの ときは、じかんの わっかは でません）。</p>
-  <p>「おみせの ひとに なる」は、4つの たいけん（バーコード・QRコード・そうきん・ばんごう）には かぞえません。2だいで れんしゅう するときの、あいてがわの がめんです。</p>
+  <p>「おみせの ひとに なる」は、5つの たいけん（バーコード・QRコード・そうきん・ばんごう・チャージ）には かぞえません。2だいで れんしゅう するときの、あいてがわの がめんです。</p>
   <h4>2だいで やりとりする（おみせの ひとに なる）</h4>
   <p>せっていの「つかいかた」を「2だいで」に すると、もう1だいの「おみせの ひとに なる」がめんと、ほんとうに コードを みせたり、カメラで よんだり できます。お店の ひとの やくも、子どもが できます。</p>
   <ul>
@@ -1330,6 +1385,7 @@
     <li>つかいかた（1だいで／2だいで）</li>
     <li>はじめの おかね と「もとに もどす」（のこりの おかねを はじめの おかねに もどし、とりひきりれきを けします）</li>
     <li>かくにんの れんしゅう（となりの お店の QRを よんでしまう れんしゅう）</li>
+    <li>チャージの うえ（スマホの おかねの いっぱい）</li>
     <li>ばんごうの けたすう・いれかた・おしえない れんしゅう、ともだちの なまえ</li>
     <li>こえの あんない・こうかおん</li>
     <li>スイッチスキャンと その はやさ、しせん にゅうりょく</li>
@@ -1338,7 +1394,7 @@
   <p>文字の大きさと ハイコントラストは「アクセシビリティ設定」で かえられます。せっていは この端末の ブラウザにだけ ほぞんされます。</p>
 
   <h3>がくしゅうの きろく</h3>
-  <p>はらう（おくる）まで おわる たびに、日時・たいけんの しゅるい・きんがく・のこりの おかね・おかねが たりなくて えらびなおした かいすう・きんがくを いれなおした かいすう などを、この端末の ブラウザにだけ ほぞんします。ばんごうを いれ おわった ときは、ばんごうの いれかた・まちがえた かいすう・あたらしい ばんごうを だした かいすう・「おしえない れんしゅう」で どう こたえたか なども のこします。そうきんの あいては、ばんごう（1〜4）だけで、なまえは のこしません。がいぶへの そうしんは ありません。とちゅうで やめた たいけんは ほぞんしません。先生・支援者は がめん左下の「学習のきろく」で 見られ、CSVで ほぞんできます。</p>
+  <p>はらう（おくる・チャージする）まで おわる たびに、日時・たいけんの しゅるい・きんがく・のこりの おかね・おかねが たりなくて えらびなおした かいすう・きんがくを いれなおした かいすう などを、この端末の ブラウザにだけ ほぞんします。ばんごうを いれ おわった ときは、ばんごうの いれかた・まちがえた かいすう・あたらしい ばんごうを だした かいすう・「おしえない れんしゅう」で どう こたえたか なども のこします。そうきんの あいては、ばんごう（1〜4）だけで、なまえは のこしません。チャージは、きんがくと、うえを こえて えらびなおした かいすうなどを のこします。がいぶへの そうしんは ありません。とちゅうで やめた たいけんは ほぞんしません。先生・支援者は がめん左下の「学習のきろく」で 見られ、CSVで ほぞんできます。</p>
 
   <h3>こえや おとが でないとき</h3>
   <p>こえや おとが でなくても、がめんの もじで すすめられます。端末の 音量・消音スイッチや、ブラウザの 音声設定を 見てください。</p>
@@ -1654,17 +1710,20 @@ function donomanaRecordFormatTracingLevel(level) {
   var WALLET_KEY = 'donomana-cashless-wallet-v1';    // { schemaVersion, balance, history[] } — child-facing state, not the learning record
   var RECORD_KEY = 'cashless_log', RECORD_CAP = 200;
   var HISTORY_CAP = 50;
-  var DEFAULTS = { devices: 'one', level: 'normal', startMode: 'auto', check: 'auto', voice: true, sound: true, scanSpeed: 'normal', gaze: false, dwellMs: 900, ring: true, otpDigits: 4, otpInput: 'auto', warn: 'auto' };
+  var DEFAULTS = { devices: 'one', level: 'normal', startMode: 'auto', check: 'auto', voice: true, sound: true, scanSpeed: 'normal', gaze: false, dwellMs: 900, ring: true, otpDigits: 4, otpInput: 'auto', warn: 'auto', cap: 'auto' };
   // tfMax: the most one transfer may be (Phase 2). otpAt: a QR payment of this amount or more asks for a password
   // (about 60% of each level's limit; fixed per level, no setting). A transfer always asks for one.
   var LEVELS = {
-    easy:   { max: 500,  digits: 0, start: 500,  tfMax: 300,  otpAt: 300 },     // QR / transfer: amount buttons, no keypad
-    normal: { max: 999,  digits: 3, start: 1000, tfMax: 999,  otpAt: 500 },
-    hard:   { max: 9999, digits: 4, start: 1000, tfMax: 9999, otpAt: 3000 }
+    easy:   { max: 500,  digits: 0, start: 500,  tfMax: 300,  otpAt: 300,  chargeMax: 500,  cap: 1000 },     // QR / transfer / charge: amount buttons, no keypad
+    normal: { max: 999,  digits: 3, start: 1000, tfMax: 999,  otpAt: 500,  chargeMax: 999,  cap: 3000 },
+    hard:   { max: 9999, digits: 4, start: 1000, tfMax: 9999, otpAt: 3000, chargeMax: 9999, cap: 10000 }
   };
   var FRIEND_COUNT = 4, FRIEND_NAME_MAX = 8;
   var DEFAULT_FRIENDS = ['ともだち1', 'ともだち2', 'ともだち3', 'ともだち4'];
   var TF_EASY_AMOUNTS = [100, 200, 300];
+  var CH_EASY_AMOUNTS = [100, 300, 500];
+  var CAP_VALUES = ['auto', '1000', '3000', '10000', '30000'];
+  var CH_SOURCE = 'おうちの ひと';
   var OTP_INPUTS = ['auto', 'keypad', 'choose'], WARN_VALUES = ['auto', 'on', 'off'];
   var START_VALUES = [500, 1000, 3000, 10000];
   var SCAN_MS = { slow: 3500, normal: 2500, fast: 1500 };
@@ -1718,6 +1777,7 @@ function donomanaRecordFormatTracingLevel(level) {
     o.otpDigits = (s.otpDigits === 6) ? 6 : 4;
     o.otpInput = (OTP_INPUTS.indexOf(s.otpInput) !== -1) ? s.otpInput : DEFAULTS.otpInput;
     o.warn = (WARN_VALUES.indexOf(s.warn) !== -1) ? s.warn : DEFAULTS.warn;
+    o.cap = (CAP_VALUES.indexOf(String(s.cap)) !== -1) ? String(s.cap) : DEFAULTS.cap;
     o.friendNames = DEFAULT_FRIENDS.map(function (d, i) { return sanitizeName(Array.isArray(s.friendNames) ? s.friendNames[i] : null, i); });
     return o;
   }
@@ -1739,6 +1799,8 @@ function donomanaRecordFormatTracingLevel(level) {
   // wireStepper() (Gaze Shared Foundation) calls a global saveSettings()
   window.saveSettings = saveSettings;
   function startAmount() { return settings.startMode === 'auto' ? LEVELS[settings.level].start : Number(settings.startMode); }
+  // the most the phone's money may hold: the setting (or the level's default), never below the starting money
+  function capFor(level) { return Math.max(startAmount(), settings.cap === 'auto' ? LEVELS[level].cap : Number(settings.cap)); }
   function twoDevices() { return settings.devices === 'two'; }
   function checkPracticeOn() { return settings.check === 'on' || (settings.check === 'auto' && settings.level === 'hard'); }
 
@@ -1758,6 +1820,19 @@ function donomanaRecordFormatTracingLevel(level) {
   function pay(entry) {
     var before = wallet.balance;
     wallet.balance = before - entry.amount;
+    entry.balanceAfter = wallet.balance;
+    entry.time = new Date().toISOString();
+    wallet.history.push(entry);
+    if (wallet.history.length > HISTORY_CAP) wallet.history = wallet.history.slice(-HISTORY_CAP);
+    saveWallet();
+    renderBalance();
+    return before;
+  }
+
+  // money coming in (チャージ): the balance goes up, a history entry is added
+  function credit(entry) {
+    var before = wallet.balance;
+    wallet.balance = before + entry.amount;
     entry.balanceAfter = wallet.balance;
     entry.time = new Date().toISOString();
     wallet.history.push(entry);
@@ -2025,6 +2100,7 @@ function donomanaRecordFormatTracingLevel(level) {
       if (to === 'bc-items') { renderBcItems(); }
       if (to === 'qr-amount') { openQrAmount(); return; }
       if (to === 'tf-amount') { openTfAmount(); return; }
+      if (to === 'ch-amount') { openChAmount(); return; }
       if (to === 'tf-pick') { renderFriends(); }
       if (to === 'otp-cancel') { cancelOtp(); return; }
       if (to === 'shop-home') { openShopHome(); return; }
@@ -2035,19 +2111,24 @@ function donomanaRecordFormatTracingLevel(level) {
     });
   });
 
+  function updateHomeNotice() {
+    var minPrice = Math.min.apply(null, ITEMS[settings.level].map(function (i) { return i.price; }));
+    var n = $('homeNotice'), room = capFor(settings.level) - wallet.balance;
+    if (wallet.balance < minPrice && room > 0) { n.hidden = false; n.textContent = 'れんしゅうの おかねが すくなく なりました。「チャージ」で おかねを いれよう'; }
+    else if (wallet.balance < minPrice) { n.hidden = false; n.textContent = 'れんしゅうの おかねが すくなく なりました。せんせいに「もとに もどす」を たのもう。'; }
+    else if (room <= 0) { n.hidden = false; n.textContent = 'スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ'; }
+    else n.hidden = true;
+  }
   function goHome() {
     renderBalance();
-    var minPrice = Math.min.apply(null, ITEMS[settings.level].map(function (i) { return i.price; }));
-    var n = $('homeNotice');
-    if (wallet.balance < minPrice) { n.hidden = false; n.textContent = 'れんしゅうの おかねが すくなく なりました。せんせいに「もとに もどす」を たのもう。'; }
-    else n.hidden = true;
+    updateHomeNotice();
     show('home');
   }
   $('goHistory').addEventListener('click', function () { if (!accept(this)) return; renderHistory(); show('history'); });
 
   /* ---- the current activity (null on home) ---- */
   var flow = null;
-  function newFlow(kind) { return { kind: kind, level: settings.level, shortfallRetries: 0, amountRetries: 0, wrongShopShown: false, wrongShopPayAttempts: 0, wrongShopFixed: false, recipientNo: null, seed: (Date.now() % 100000) + 1 }; }
+  function newFlow(kind) { return { kind: kind, level: settings.level, shortfallRetries: 0, amountRetries: 0, wrongShopShown: false, wrongShopPayAttempts: 0, wrongShopFixed: false, recipientNo: null, capRetries: 0, seed: (Date.now() % 100000) + 1 }; }
 
   /* =====================================================================
      体験1 バーコードを見せて払う
@@ -2444,12 +2525,111 @@ function donomanaRecordFormatTracingLevel(level) {
   }
   // the shared 完了 screen: wording for paying vs sending
   function setDoneKind(kind) {
-    var t = kind === 'transfer';
-    $('hDone').textContent = t ? 'おくりました' : 'はらいました';
+    var t = kind === 'transfer', c = kind === 'charge';
+    $('hDone').textContent = c ? 'チャージしました' : (t ? 'おくりました' : 'はらいました');
+    $('doneRowShop').hidden = c;
     $('doneKShop').textContent = t ? 'あいて' : 'おみせ';
-    $('doneKPaid').textContent = t ? 'おくった おかね' : 'はらった おかね';
-    var note = $('doneNote'); note.hidden = !t;
-    note.textContent = t ? (callName(flow.recipientNo) + ' に わたりました。あなたの おかねは ' + yen(wallet.balance) + ' に なりました') : '';
+    $('doneKPaid').textContent = c ? 'チャージした おかね' : (t ? 'おくった おかね' : 'はらった おかね');
+    $('doneKLeft').textContent = c ? 'いまの おかね' : 'のこりの おかね';
+    var note = $('doneNote'); note.hidden = !(t || c);
+    note.textContent = t ? (callName(flow.recipientNo) + ' に わたりました。あなたの おかねは ' + yen(wallet.balance) + ' に なりました')
+      : (c ? 'おうちの ひとから もらった ' + yen(flow.amount) + ' が、スマホの おかねに なりました' : '');
+  }
+
+  /* =====================================================================
+     チャージ（Phase 3）: おうちの ひとから もらった げんきんを、スマホの おかねに いれる。
+     お金が入るだけの一方向（げんきんの がわの のこりは もたない）。ばんごうは付けない:
+     ばんごうの学びは「お金が出る・他の人に渡るとき」のため（送金・高額支払い）。
+     上限（capFor）をこえるときは、「あと ◯◯えん まで」と案内して選び直せる（失敗で終わらない）。
+  ===================================================================== */
+  var chKeypad = createKeypad({
+    container: $('chKeypad'), display: $('chAmountDisplay'), maxDigits: 3, mode: 'amount', doneLabel: 'つぎへ',
+    onDone: function (v) { chooseChAmount(parseInt(v, 10)); }
+  });
+  function chRoom() { return capFor(flow.level) - wallet.balance; }
+  $('goCharge').addEventListener('click', function () {
+    if (!accept(this)) return;
+    flow = newFlow('charge');
+    openChAmount();
+  });
+  function openChAmount() {
+    var lv = flow.level, room = chRoom();
+    $('chLimit').textContent = yen(LEVELS[lv].chargeMax) + ' まで';
+    $('chRoom').textContent = room > 0 ? 'あと ' + yen(room) : 'いっぱい';
+    $('chFitBtn').hidden = true;
+    var n = $('chAmountNotice'), full = room <= 0, easy = lv === 'easy';
+    n.hidden = !full;
+    if (full) n.textContent = 'スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ';
+    $('chKeypadArea').hidden = full || easy; $('chChoiceArea').hidden = full || !easy;
+    if (!full) { if (easy) renderChChoices(); else { chKeypad.setMaxDigits(LEVELS[lv].digits); chKeypad.reset(); } }
+    show('ch-amount');
+    speakChAsk();
+  }
+  function speakChAsk() {
+    if (!flow) return;
+    if (chRoom() <= 0) speak('スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ');
+    else speak('おうちの ひとから もらった おかねを、スマホに いれよう。いくら チャージする？');
+  }
+  $('chAmountSpeak').addEventListener('click', function () { if (accept(this)) speakChAsk(); });
+  function renderChChoices() {
+    var box = $('chChoices'); box.innerHTML = '';
+    CH_EASY_AMOUNTS.forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'amount-choice'; b.textContent = yen(a);
+      b.addEventListener('click', function () { if (!accept(b)) return; speak(yenVoice(a)); chooseChAmount(a); });
+      box.appendChild(b);
+    });
+  }
+  function chooseChAmount(a) {
+    flow.amount = a;
+    var room = chRoom();
+    if (a > room) { overCap(room); return; }
+    $('chFitBtn').hidden = true;
+    $('chConfAmount').textContent = yen(a);
+    $('chConfNow').textContent = yen(wallet.balance);
+    $('chConfAfter').textContent = yen(wallet.balance + a);
+    $('chConfirmNotice').hidden = true;
+    show('ch-confirm');
+    speakChConfirm();
+  }
+  // over the limit: not a failure. Say how much more fits, and offer exactly that amount.
+  function overCap(room) {
+    flow.capRetries++;
+    var n = $('chAmountNotice'), fit = $('chFitBtn');
+    if (room <= 0) {
+      n.textContent = 'スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ'; n.hidden = false; fit.hidden = true;
+      $('chKeypadArea').hidden = true; $('chChoiceArea').hidden = true;
+      speak('スマホの おかねが いっぱいだよ');
+    } else {
+      n.textContent = 'スマホの おかねは ' + yen(capFor(flow.level)) + ' まで。あと ' + yen(room) + ' までなら チャージ できるよ'; n.hidden = false;
+      fit.textContent = yen(room) + 'に する'; fit.setAttribute('data-fit', String(room)); fit.hidden = false;
+      if (flow.level !== 'easy') chKeypad.reset();
+      speak('スマホの おかねは ' + yenVoice(capFor(flow.level)) + ' まで。あと ' + yenVoice(room) + ' までなら チャージ できるよ');
+    }
+    if (scanMode) refreshSwitchScanItems();
+  }
+  $('chFitBtn').addEventListener('click', function () { if (!accept(this)) return; chooseChAmount(parseInt(this.getAttribute('data-fit'), 10)); });
+  function speakChConfirm() { if (flow && flow.amount) speak(yenVoice(flow.amount) + ' を チャージします。チャージの あとの おかねは ' + yenVoice(wallet.balance + flow.amount) + ' です'); }
+  $('chConfirmSpeak').addEventListener('click', function () { if (accept(this)) speakChConfirm(); });
+  $('chFix').addEventListener('click', function () { if (!accept(this)) return; flow.amountRetries++; openChAmount(); });
+  $('chGo').addEventListener('click', function () {
+    if (!accept(this)) return;
+    var room = chRoom();
+    if (flow.amount > room) { openChAmount(); overCap(room); return; }   // the balance changed meanwhile: choose again
+    flow.method = takeMethod();
+    finishCharge();
+  });
+  function finishCharge() {
+    var before = credit({ kind: 'charge', shop: CH_SOURCE, source: 'home', item: null, amount: flow.amount });
+    flow.shop = CH_SOURCE;
+    lastReceipt = { kind: 'charge', shop: CH_SOURCE, item: null, amount: flow.amount, before: before, after: wallet.balance, time: new Date() };
+    saveActivityRecord(before);
+    setDoneKind('charge');
+    $('donePaid').textContent = yen(flow.amount);
+    $('doneLeft').textContent = yen(wallet.balance);
+    show('done');
+    playDone();
+    speak(yenVoice(flow.amount) + ' チャージしました。いまの おかねは ' + yenVoice(wallet.balance) + ' です');
   }
 
   /* =====================================================================
@@ -2664,19 +2844,20 @@ function donomanaRecordFormatTracingLevel(level) {
   $('receiptHome').addEventListener('click', function () { if (!accept(this)) return; flow = null; goHome(); });
   function two(n) { return (n < 10 ? '0' : '') + n; }
   function fmtTime(d) { return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); }
-  function kindLabel(k) { return k === 'qr' ? 'QRコード' : (k === 'transfer' ? 'そうきん' : 'バーコード'); }
+  function kindLabel(k) { return k === 'qr' ? 'QRコード' : (k === 'transfer' ? 'そうきん' : (k === 'charge' ? 'チャージ' : 'バーコード')); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function renderReceipt() {
     var r = lastReceipt; if (!r) return;
-    var tf = r.kind === 'transfer';
-    $('receiptBox').innerHTML = '<h3>' + (tf ? 'そうきん' : esc(r.shop)) + '</h3><dl>' +
+    var tf = r.kind === 'transfer', ch = r.kind === 'charge';
+    $('receiptBox').innerHTML = '<h3>' + (tf ? 'そうきん' : (ch ? 'チャージ' : esc(r.shop))) + '</h3><dl>' +
       '<dt>ひにち</dt><dd>' + fmtTime(r.time) + '</dd>' +
-      '<dt>' + (tf ? 'つかいかた' : 'はらいかた') + '</dt><dd>' + kindLabel(r.kind) + '</dd>' +
+      '<dt>' + ((tf || ch) ? 'つかいかた' : 'はらいかた') + '</dt><dd>' + kindLabel(r.kind) + '</dd>' +
       (tf ? '<dt>あいて</dt><dd>' + esc(r.shop) + '</dd>' : '') +
+      (ch ? '<dt>もとの ひと</dt><dd>' + esc(r.shop) + '</dd>' : '') +
       (r.item ? '<dt>かったもの</dt><dd>' + esc(r.item) + '</dd>' : '') +
-      '<dt>' + (tf ? 'おくった おかね' : 'はらった おかね') + '</dt><dd>' + yen(r.amount) + '</dd>' +
+      '<dt>' + (ch ? 'チャージした おかね' : (tf ? 'おくった おかね' : 'はらった おかね')) + '</dt><dd>' + yen(r.amount) + '</dd>' +
       '<dt>まえの おかね</dt><dd>' + yen(r.before) + '</dd>' +
-      '<dt>のこりの おかね</dt><dd>' + yen(r.after) + '</dd></dl>' +
+      '<dt>' + (ch ? 'いまの おかね' : 'のこりの おかね') + '</dt><dd>' + yen(r.after) + '</dd></dl>' +
       '<span class="practice-tag">れんしゅうよう</span>';
   }
   function renderHistory() {
@@ -2687,7 +2868,7 @@ function donomanaRecordFormatTracingLevel(level) {
       var li = document.createElement('li');
       var d = new Date(e.time);
       li.innerHTML = '<span class="h-what">' + (isNaN(d) ? '' : fmtTime(d) + ' ') + kindLabel(e.kind) + '・' + esc(e.shop) + (e.item ? '（' + esc(e.item) + '）' : '') + '</span>' +
-        '<span class="h-amt">－' + yen(e.amount) + '</span><span class="h-left">のこり ' + yen(e.balanceAfter) + '</span>';
+        '<span class="h-amt' + (e.kind === 'charge' ? ' plus' : '') + '">' + (e.kind === 'charge' ? '＋' : '－') + yen(e.amount) + '</span><span class="h-left">のこり ' + yen(e.balanceAfter) + '</span>';
       list.appendChild(li);
     });
   }
@@ -2705,7 +2886,22 @@ function donomanaRecordFormatTracingLevel(level) {
     try {
       if (typeof donomanaRecordCreate !== 'function' || typeof donomanaRecordAddLog !== 'function') return;
       var payload;
-      if (flow.kind === 'transfer') {
+      if (flow.kind === 'charge') {
+        // money in: amount, the cap in force and how often the cap made the child choose again. source is a fixed word.
+        payload = {
+          result: 'completed',
+          level: flow.level,
+          amount: flow.amount,
+          balanceBefore: before,
+          balanceAfter: wallet.balance,
+          balanceCap: capFor(flow.level),
+          capRetries: flow.capRetries,
+          amountRetries: flow.amountRetries,
+          source: 'home',
+          switchScan: !!scanMode,
+          gaze: !!settings.gaze
+        };
+      } else if (flow.kind === 'transfer') {
         // a transfer record carries the recipient's NUMBER (1-4) only: the display name never leaves the とりひきりれき
         payload = {
           result: 'completed',
@@ -2737,7 +2933,7 @@ function donomanaRecordFormatTracingLevel(level) {
         payload.wrongShopShown = flow.wrongShopShown;
         payload.wrongShopPayAttempts = flow.wrongShopPayAttempts;
       }
-      var entry = donomanaRecordCreate(APP_ID, flow.kind === 'qr' ? 'cashless-qr' : (flow.kind === 'transfer' ? 'cashless-transfer' : 'cashless-barcode'), flow.method || null, payload);
+      var entry = donomanaRecordCreate(APP_ID, flow.kind === 'qr' ? 'cashless-qr' : (flow.kind === 'transfer' ? 'cashless-transfer' : (flow.kind === 'charge' ? 'cashless-charge' : 'cashless-barcode')), flow.method || null, payload);
       var log = donomanaRecordAddLog(RECORD_KEY, entry);
       if (log.length > RECORD_CAP) donomanaRecordWriteLog(RECORD_KEY, log.slice(log.length - RECORD_CAP));
     } catch (e) { /* a record that cannot be saved never stops the activity */ }
@@ -2969,6 +3165,7 @@ function donomanaRecordFormatTracingLevel(level) {
     press('data-level', settings.level);
     press('data-start', settings.startMode);
     press('data-check', settings.check);
+    press('data-cap', settings.cap);
     press('data-otp-digits', settings.otpDigits);
     press('data-otp-input', settings.otpInput);
     press('data-warn', settings.warn);
@@ -2991,6 +3188,7 @@ function donomanaRecordFormatTracingLevel(level) {
     else if (b.hasAttribute('data-level')) settings.level = b.getAttribute('data-level');
     else if (b.hasAttribute('data-start')) settings.startMode = b.getAttribute('data-start');
     else if (b.hasAttribute('data-check')) settings.check = b.getAttribute('data-check');
+    else if (b.hasAttribute('data-cap')) { var cv = b.getAttribute('data-cap'); if (CAP_VALUES.indexOf(cv) !== -1) settings.cap = cv; }
     else if (b.hasAttribute('data-otp-digits')) settings.otpDigits = b.getAttribute('data-otp-digits') === '6' ? 6 : 4;
     else if (b.hasAttribute('data-otp-input')) { var oi = b.getAttribute('data-otp-input'); if (OTP_INPUTS.indexOf(oi) !== -1) settings.otpInput = oi; }
     else if (b.hasAttribute('data-warn')) { var wv = b.getAttribute('data-warn'); if (WARN_VALUES.indexOf(wv) !== -1) settings.warn = wv; }
@@ -3003,6 +3201,7 @@ function donomanaRecordFormatTracingLevel(level) {
     else return;
     saveSettings();
     syncSettingsUI();
+    if (current === 'home') updateHomeNotice();
     if (scanMode) refreshSwitchScanItems();
   });
   // friend names (display only; never written to the learning record)
@@ -3230,7 +3429,7 @@ function donomanaRecordFormatTracingLevel(level) {
   window.cashlessScan = { buildScanItems: buildScanItems, refreshSwitchScanItems: refreshSwitchScanItems, startSwitchScan: startSwitchScan, stopSwitchScan: stopSwitchScan, activateCurrentScanItem: activateCurrentScanItem, clearScanHighlight: clearScanHighlight };
   window.cashlessTest = {
     state: function () { return { screen: current, balance: wallet.balance, otpCount: wallet.otpCount, history: wallet.history.length, camera: !!cam.stream, shop: { total: shop.total, count: shop.count }, flow: flow ? { kind: flow.kind, recipientNo: flow.recipientNo, otp: flow.otp ? { digits: flow.otp.digits, mode: flow.otp.mode, wrong: flow.otp.wrong, wrongTotal: flow.otp.wrongTotal, reissues: flow.otp.reissues, scenario: flow.otp.scenario, scenarioDone: flow.otp.scenarioDone, didShareCode: flow.otp.didShareCode, expiredShown: flow.otp.expiredShown } : null, real: !!flow.real, requested: flow.requested, readShop: flow.readShop, shop: flow.shopObj ? flow.shopObj.name : flow.shop, amount: flow.amount, txn: flow.txn } : null }; },
-    otpRequiredForQr: otpRequiredForQr, forceRequested: function (n) { if (flow) flow.requested = n; }, createKeypad: createKeypad, barcodeSVG: barcodeSVG, qrSVG: qrSVG, barcodeNumber: barcodeNumber, buildCode: buildCode, parseCode: parseCode, code128Symbols: code128Symbols, code128Modules: code128Modules, barDigits: barDigits
+    capFor: capFor, otpRequiredForQr: otpRequiredForQr, forceRequested: function (n) { if (flow) flow.requested = n; }, createKeypad: createKeypad, barcodeSVG: barcodeSVG, qrSVG: qrSVG, barcodeNumber: barcodeNumber, buildCode: buildCode, parseCode: parseCode, code128Symbols: code128Symbols, code128Modules: code128Modules, barDigits: barDigits
   };
 })();
 </script>

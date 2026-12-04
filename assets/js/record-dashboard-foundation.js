@@ -1369,7 +1369,7 @@
   });
 
   // Phase CASHLESS-1: キャッシュレス。Core Schema(donomanaRecordCreate)、1支払い完了=1 record。
-  // activity: 'cashless-barcode' | 'cashless-qr' | 'cashless-transfer'(Phase 2: recipientNo 1-4、名前なし) | 'cashless-otp'(Phase 2)。payload: {result, level, shop, item, amount,
+  // activity: 'cashless-barcode' | 'cashless-qr' | 'cashless-transfer'(Phase 2: recipientNo 1-4、名前なし) | 'cashless-otp'(Phase 2) | 'cashless-charge'(Phase 3: balanceCap, capRetries, source)。payload: {result, level, shop, item, amount,
   // balanceBefore, balanceAfter, shortfallRetries, switchScan, gaze} + QRのみ {amountRetries,
   // checkPractice, wrongShopShown, wrongShopPayAttempts}(cashless-app.html の saveActivityRecord() で確認)。
   // 金額は練習用のお金。送金相手などの個人名は記録しない(お店の名前は固定の練習用語彙のみ)。
@@ -1392,6 +1392,10 @@
       if (activity === 'cashless-transfer') {
         summary = (amount !== null) ? ('そうきんで ' + amount + '円 おくりました') : 'そうきんの れんしゅうに 取り組みました';
         if (typeof p.recipientNo === 'number') notes.push('あいて ' + p.recipientNo + 'ばん');
+      } else if (activity === 'cashless-charge') {
+        // Phase CASHLESS-3: お金が入る体験。支払いの合計(totalAmount)には混ぜず、chargedAmount として別に持つ
+        summary = (amount !== null) ? ('チャージで ' + amount + '円 いれました') : 'チャージの れんしゅうに 取り組みました';
+        if (typeof p.capRetries === 'number' && p.capRetries > 0) notes.push('上限を こえて ' + p.capRetries + '回 えらびなおし');
       } else if (activity === 'cashless-otp') {
         summary = 'ばんごうを いれました';
         if (typeof p.wrongAttempts === 'number' && p.wrongAttempts > 0) notes.push('まちがえ ' + p.wrongAttempts + '回');
@@ -1402,7 +1406,7 @@
       if (typeof p.amountRetries === 'number' && p.amountRetries > 0) notes.push('金額を ' + p.amountRetries + '回 いれなおし');
       if (notes.length) summary += '（' + notes.join('・') + '）';
       var metrics = {};
-      if (amount !== null) metrics.totalAmount = amount;
+      if (amount !== null) { if (activity === 'cashless-charge') metrics.chargedAmount = amount; else metrics.totalAmount = amount; }
       if (typeof p.amountRetries === 'number') metrics.retried = p.amountRetries;
       return {
         timestamp: toIsoTimestamp(e && e.timestamp),

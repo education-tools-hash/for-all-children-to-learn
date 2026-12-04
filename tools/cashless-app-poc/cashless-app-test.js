@@ -1,4 +1,4 @@
-// Playwright test for cashless-app.html (Phase 1 + 2-device reading with real codes + Phase 2: 体験3 そうきん / 体験4 ばんごう).
+// Playwright test for cashless-app.html (Phase 1 + 2-device reading with real codes + Phase 2: 体験3 そうきん / 体験4 ばんごう + Phase 3: チャージ).
 // Pinned timezone/locale; the clock is frozen except in the camera sections (the camera
 // is replaced by a canvas stream that shows a QR code, so the real getUserMedia -> video
 // -> canvas -> jsQR path of the app runs end to end, deterministically).
@@ -117,7 +117,7 @@ async function payQr(p) {
     check('common chrome injected (home / a11y / lock / record nav)', await page.evaluate(() => !!(document.getElementById('donomanaHomeBtn') && document.getElementById('donomanaA11yBtn') && document.getElementById('donomanaLockBtn') && document.getElementById('donomanaRecordNavBtn'))));
     check('Learning Record Foundation present', await page.evaluate(() => typeof donomanaRecordCreate === 'function' && typeof donomanaRecordAddLog === 'function'));
     check('Gaze Shared Foundation present', await page.evaluate(() => typeof hitTestGazeTargets === 'function' && DWELL_MIN_MS === 300 && DWELL_MAX_MS === 3000));
-    check('home: barcode, QR, そうきん, とりひきりれき, おみせの ひとに なる (5 buttons; the shop screen stays for 2-device use)', (await page.$$eval('#scrHome button', a => a.map(b => b.id))).join() === 'goBarcode,goQr,goTransfer,goHistory,goShopMode');
+    check('home: barcode, QR, そうきん, チャージ, とりひきりれき, おみせの ひとに なる (6 buttons; the shop screen stays for 2-device use)', (await page.$$eval('#scrHome button', a => a.map(b => b.id))).join() === 'goBarcode,goQr,goTransfer,goCharge,goHistory,goShopMode');
     check('label is とりひきりれき; no visible「れきし」anywhere', (await page.textContent('#goHistory')).includes('とりひきりれき') && !(await page.evaluate(() => document.getElementById('app').textContent + document.getElementById('settingsSheet').textContent + document.getElementById('helpSheet').textContent)).includes('れきし'));
     { const src = fs.readFileSync(path.join(ROOT, 'cashless-app.html'), 'utf8');
       check('camera is read-only: one getUserMedia call site, no recording / upload / network API', (src.match(/getUserMedia\(\{/g) || []).length === 1 && !/MediaRecorder|toDataURL|toBlob|XMLHttpRequest|sendBeacon|WebSocket|RTCPeerConnection|new Peer\(|\bfetch\(/.test(src));
@@ -299,7 +299,7 @@ async function payQr(p) {
     await settings(page); await page.click('[data-scan-on="1"]'); await closeSettings(page);
     await page.clock.runFor(300);
     const items = await page.evaluate(() => window.cashlessScan.buildScanItems().map(b => b.id || b.className));
-    check('home scan items: barcode, QR, transfer, history, shop mode, balance voice (no common chrome)', JSON.stringify(items) === JSON.stringify(['goBarcode', 'goQr', 'goTransfer', 'goHistory', 'goShopMode', 'balanceSpeakBtn']), items);
+    check('home scan items: barcode, QR, transfer, charge, history, shop mode, balance voice (no common chrome)', JSON.stringify(items) === JSON.stringify(['goBarcode', 'goQr', 'goTransfer', 'goCharge', 'goHistory', 'goShopMode', 'balanceSpeakBtn']), items);
     async function press() { await page.waitForTimeout(400); await page.keyboard.press('Space'); await page.clock.runFor(300); }
     await press(); await waitScreen(page, 'bc-items');
     await press(); await waitScreen(page, 'bc-confirm');
@@ -1051,7 +1051,7 @@ async function payQr(p) {
     await resetWallet(page);
     check('「もとに もどす」 clears the とりひきりれき (transfers too), keeps the learning record, and restarts the password counter', (await state(page)).history === 0 && (await state(page)).otpCount === 0 && (await recs(page)).length === 2);
     const help = await page.textContent('#helpSheet');
-    check('help: そうきん・ばんごう explained, and the 4 experiences note (おみせの ひとに なる is not one of them)', /ともだちに おくる（そうきん）/.test(help) && /ばんごう（ワンタイムパスワード）/.test(help) && /「おみせの ひとに なる」は、4つの たいけん（バーコード・QRコード・そうきん・ばんごう）には かぞえません。2だいで れんしゅう するときの、あいてがわの がめんです。/.test(help));
+    check('help: そうきん・ばんごう explained, and the 5 experiences note (おみせの ひとに なる is not one of them)', /ともだちに おくる（そうきん）/.test(help) && /ばんごう（ワンタイムパスワード）/.test(help) && /「おみせの ひとに なる」は、5つの たいけん（バーコード・QRコード・そうきん・ばんごう・チャージ）には かぞえません。2だいで れんしゅう するときの、あいてがわの がめんです。/.test(help));
     check('help does not use scary words', !/だまされ|あぶない|わるい ?ひと/.test(help));
     check('settings rows for the password and the names exist', !!(await page.$('#lblOtpDigits')) && !!(await page.$('#lblOtpInput')) && !!(await page.$('#lblWarn')) && !!(await page.$('#lblFriends')));
     check('no runtime errors', errors.length === 0, errors);
@@ -1065,6 +1065,199 @@ async function payQr(p) {
     await tap(page, '#goTransfer'); await waitScreen(page, 'tf-pick');
     check('corrupt settings: names fall back (a, ともだち2, ともだち3, ともだち4); otp values fall back; no error', (await page.$$eval('#friendGrid .friend-btn', a => a.map(b => b.textContent.trim()))).join('|') === '1a|2ともだち2|3ともだち3|4ともだち4' && errors.length === 0, errors);
     await ctx.close();
+  }
+
+
+  // ======================================================================================
+  // Phase 3: チャージ（おうちの ひとから もらった げんきんを、スマホの おかねに いれる）
+  // ======================================================================================
+  const typeCh = async (p, n) => { for (const d of String(n)) await tap(p, `#chKeypad [data-key="${d}"]`); };
+  const homeNotice = async p => (await p.isVisible('#homeNotice')) ? (await p.textContent('#homeNotice')).trim() : '';
+  async function openCharge(p) { await tap(p, '#goCharge'); await waitScreen(p, 'ch-amount'); }
+  async function chargeConfirm(p, n) { await openCharge(p); await typeCh(p, n); await tap(p, '#chKeypad [data-key="done"]'); await waitScreen(p, 'ch-confirm'); }
+
+  console.log('\n=== 18. チャージ（normal: 金額・確認・完了・りれき・学習記録・上限）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser, { speech: true });
+    await page.goto(APP);
+    check('home: チャージする（おかねを いれる） comes right after ともだちに おくる', (await page.textContent('#goCharge')).includes('チャージする（おかねを いれる）') && (await page.$$eval('#scrHome .home-menu button', a => a.map(b => b.id))).join() === 'goBarcode,goQr,goTransfer,goCharge');
+    await openCharge(page);
+    check('amount screen: 「いくら チャージする？」「おうちの ひとから もらった おかねを、スマホに いれよう」', (await page.textContent('#hChAmount')).trim() === 'いくら チャージする？' && /おうちの ひとから もらった おかねを、スマホに いれよう/.test(await page.textContent('#scrChAmount')));
+    check('shows 1かいに 999えん まで / いっぱいまで あと 2,000えん (cap 3,000 − balance 1,000)', (await page.textContent('#chLimit')) === '999えん まで' && (await page.textContent('#chRoom')) === 'あと 2,000えん');
+    check('keypad (3 digits), no choices; つぎへ disabled while empty', await page.isVisible('#chKeypadArea') && await page.isHidden('#chChoiceArea') && await page.isDisabled('#chKeypad [data-key="done"]'));
+    await typeCh(page, 9999);
+    check('normal: 3 digits max (999)', (await page.textContent('#chAmountDisplay')).replace(/[^0-9]/g, '') === '999');
+    check('the amount screen is read aloud', (await spoken(page)).some(t => t === 'おうちの ひとから もらった おかねを、スマホに いれよう。いくら チャージする？'));
+    for (let i = 0; i < 3; i++) await tap(page, '#chKeypad [data-key="del"]');
+    await typeCh(page, 500); await tap(page, '#chKeypad [data-key="done"]'); await waitScreen(page, 'ch-confirm');
+    check('confirm: 「500えん を チャージします。」 + いまの おかね 1,000 + チャージの あとの おかね 1,500; nothing changed yet', /^500えん を チャージします。/.test((await page.textContent('#scrChConfirm .confirm-question')).trim()) && (await page.textContent('#chConfNow')) === '1,000えん' && (await page.textContent('#chConfAfter')) === '1,500えん' && (await state(page)).balance === 1000);
+    check('confirm heading and read-aloud', (await page.textContent('#hChConfirm')).trim() === 'チャージする まえに たしかめよう' && (await spoken(page)).some(t => t === '500円 を チャージします。チャージの あとの おかねは 1500円 です'));
+    await tap(page, '#chFix'); await waitScreen(page, 'ch-amount');
+    check('なおす goes back to an empty amount input', (await page.textContent('#chAmountDisplay')).includes('すうじを おしてね'));
+    await typeCh(page, 500); await tap(page, '#chKeypad [data-key="done"]'); await waitScreen(page, 'ch-confirm');
+    await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('NO password for a charge: straight to done (money only comes in)', (await state(page)).flow.otp === null && (await state(page)).otpCount === 0);
+    check('balance 1,000 → 1,500', (await state(page)).balance === 1500 && (await page.textContent('#balanceValue')) === '1,500えん');
+    check('done: チャージしました / チャージした おかね 500えん / いまの おかね 1,500えん; the おみせ row is hidden', (await page.textContent('#hDone')) === 'チャージしました' && (await page.textContent('#doneKPaid')) === 'チャージした おかね' && (await page.textContent('#donePaid')) === '500えん' && (await page.textContent('#doneKLeft')) === 'いまの おかね' && (await page.textContent('#doneLeft')) === '1,500えん' && await page.isHidden('#doneRowShop'));
+    check('done note: 「おうちの ひとから もらった 500えん が、スマホの おかねに なりました」', (await page.textContent('#doneNote')).trim() === 'おうちの ひとから もらった 500えん が、スマホの おかねに なりました' && await page.isVisible('#doneNote'));
+    check('done is read aloud', (await spoken(page)).some(t => t === '500円 チャージしました。いまの おかねは 1500円 です'));
+    await tap(page, '#doneReceipt'); await waitScreen(page, 'receipt');
+    const rc = await page.textContent('#receiptBox');
+    check('receipt: チャージ / もとの ひと おうちの ひと / チャージした おかね 500 / まえ 1,000 / いまの おかね 1,500', /チャージ/.test(rc) && /もとの ひと/.test(rc) && /おうちの ひと/.test(rc) && /チャージした おかね/.test(rc) && /500えん/.test(rc) && /1,000えん/.test(rc) && /いまの おかね/.test(rc) && /1,500えん/.test(rc), rc);
+    await tap(page, '#receiptHome'); await waitScreen(page, 'home');
+    await tap(page, '#goHistory'); await waitScreen(page, 'history');
+    const hl = await page.textContent('#historyList');
+    check('とりひきりれき: 「チャージ・おうちの ひと」 ＋500えん のこり 1,500えん (a plus, not a minus)', /チャージ・おうちの ひと/.test(hl) && /＋500えん/.test(hl) && !/－500えん/.test(hl) && /のこり 1,500えん/.test(hl) && (await page.$$('#historyList .h-amt.plus')).length === 1, hl);
+    await tap(page, '#scrHistory [data-back]'); await waitScreen(page, 'home');
+    let L = await recs(page);
+    check('exactly 1 record, cashless-charge (no password record)', L.length === 1 && L[0].activity === 'cashless-charge', L.map(e => e.activity));
+    check('charge payload keys; source home; balanceCap 3000; capRetries 0; amountRetries 1', JSON.stringify(keysOf(L[0].payload)) === JSON.stringify(['amount', 'amountRetries', 'balanceAfter', 'balanceBefore', 'balanceCap', 'capRetries', 'gaze', 'level', 'result', 'source', 'switchScan']) && L[0].payload.source === 'home' && L[0].payload.balanceCap === 3000 && L[0].payload.capRetries === 0 && L[0].payload.amountRetries === 1 && L[0].payload.amount === 500 && L[0].payload.balanceBefore === 1000 && L[0].payload.balanceAfter === 1500 && L[0].payload.level === 'normal', L[0].payload);
+    check('charge record is Core Schema with no names / shop / recipient', L[0].appId === 'cashless-app' && L[0].schemaVersion === 1 && !('shop' in L[0].payload) && !('recipientNo' in L[0].payload) && !/おうちの ひと|ともだち/.test(JSON.stringify(L)));
+    // over the cap: not a failure
+    await chargeConfirm(page, 999); await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('999 charged: 1,500 → 2,499', (await state(page)).balance === 2499);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await openCharge(page);
+    check('room is now あと 501えん', (await page.textContent('#chRoom')) === 'あと 501えん');
+    await typeCh(page, 999); await tap(page, '#chKeypad [data-key="done"]');
+    await page.waitForFunction(() => !document.getElementById('chAmountNotice').hidden);
+    check('over the cap: 「スマホの おかねは 3,000えん まで。あと 501えん までなら チャージ できるよ」, stays on the amount screen, input cleared, nothing changed', (await page.textContent('#chAmountNotice')).trim() === 'スマホの おかねは 3,000えん まで。あと 501えん までなら チャージ できるよ' && (await state(page)).screen === 'ch-amount' && (await state(page)).balance === 2499 && (await page.textContent('#chAmountDisplay')).includes('すうじを おしてね'));
+    check('a button 「501えんに する」 offers exactly the amount that fits; the message is read aloud', (await page.textContent('#chFitBtn')) === '501えんに する' && await page.isVisible('#chFitBtn') && (await spoken(page)).some(t => t === 'スマホの おかねは 3000円 まで。あと 501円 までなら チャージ できるよ'));
+    await tap(page, '#chFitBtn'); await waitScreen(page, 'ch-confirm');
+    check('the fit button goes to the confirmation with 501えん → 3,000えん', (await page.textContent('#chConfAmount')) === '501えん' && (await page.textContent('#chConfAfter')) === '3,000えん');
+    await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('balance is exactly the cap: 3,000', (await state(page)).balance === 3000);
+    L = (await recs(page)).filter(e => e.activity === 'cashless-charge');
+    check('the record counts capRetries 1 and balanceAfter 3000', L.length === 3 && L[2].payload.capRetries === 1 && L[2].payload.balanceAfter === 3000 && L[2].payload.amount === 501, L[2] && L[2].payload);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    check('home says the phone money is full (not a failure)', (await homeNotice(page)) === 'スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ');
+    await openCharge(page);
+    check('full: 「いっぱいだよ。つかって へらしたら、また チャージ できるよ」, no input shown, もどる works', /いっぱいだよ。つかって へらしたら/.test(await page.textContent('#chAmountNotice')) && (await page.textContent('#chRoom')) === 'いっぱい' && await page.isHidden('#chKeypadArea') && await page.isHidden('#chChoiceArea'));
+    await back(page, '#scrChAmount'); await waitScreen(page, 'home');
+    // spending makes room again
+    await tap(page, '#goBarcode'); await tap(page, '#bcItemGrid .item-card:nth-child(1)'); await tap(page, '#bcShowCode'); await tap(page, '#bcPresent'); await page.clock.runFor(3000); await waitScreen(page, 'done');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    check('after a payment there is room again and the home notice is gone', (await homeNotice(page)) === '' && (await state(page)).balance === 2940);
+    // dashboard + CSV: charge is shown, and it is not added to the payment total
+    await page.goto(RECORDS); await page.waitForTimeout(500);
+    const body = await page.textContent('body');
+    check('dashboard: 「チャージする」 label and 「チャージで 500円 いれました」 summary', body.includes('チャージする') && body.includes('チャージで 500円 いれました') && body.includes('チャージで 501円 いれました'), body.slice(0, 200));
+    const dl = page.waitForEvent('download'); await page.click('#csv-export-btn');
+    const csv = fs.readFileSync(await (await dl).path(), 'utf8');
+    check('CSV exports the charge rows', /チャージする,チャージで 500円 いれました/.test(csv) && /上限を こえて 1回 えらびなおし/.test(csv), csv.slice(0, 300));
+    check('no runtime errors (チャージ normal)', errors.filter(e => !/favicon|net::ERR_FILE_NOT_FOUND/.test(e)).length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 18b. チャージ（やさしい=ボタン・むずかしい=4けた・上限の設定・少ないとき）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setBtn(page, '[data-level="easy"]'); await resetWallet(page);
+    await openCharge(page);
+    check('easy: buttons 100／300／500, no keypad; 500えん まで; あと 500えん (cap 1,000)', (await page.$$eval('#chChoices .amount-choice', a => a.map(b => b.textContent))).join() === '100えん,300えん,500えん' && await page.isHidden('#chKeypadArea') && (await page.textContent('#chLimit')) === '500えん まで' && (await page.textContent('#chRoom')) === 'あと 500えん');
+    await tap(page, '#chChoices .amount-choice:nth-child(2)'); await waitScreen(page, 'ch-confirm');
+    await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('easy: 300 charged → 800', (await state(page)).balance === 800);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await openCharge(page);
+    await tap(page, '#chChoices .amount-choice:nth-child(3)');
+    await page.waitForFunction(() => !document.getElementById('chAmountNotice').hidden);
+    check('easy: 500 is more than fits → あと 200えん までなら チャージ できるよ + 「200えんに する」, buttons stay', /あと 200えん までなら チャージ できるよ/.test(await page.textContent('#chAmountNotice')) && (await page.textContent('#chFitBtn')) === '200えんに する' && (await page.$$('#chChoices .amount-choice')).length === 3 && (await state(page)).screen === 'ch-amount');
+    await tap(page, '#chFitBtn'); await waitScreen(page, 'ch-confirm'); await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('easy: topped up exactly to the cap 1,000', (await state(page)).balance === 1000);
+    check('easy record: level easy, balanceCap 1000, capRetries 1', await (async () => { const r = (await recs(page)).filter(e => e.activity === 'cashless-charge').pop(); return r.payload.level === 'easy' && r.payload.balanceCap === 1000 && r.payload.capRetries === 1; })());
+    // hard
+    await setBtn(page, '[data-level="hard"]'); await resetWallet(page);
+    await openCharge(page);
+    check('hard: 9,999えん まで, あと 9,000えん (cap 10,000)', (await page.textContent('#chLimit')) === '9,999えん まで' && (await page.textContent('#chRoom')) === 'あと 9,000えん');
+    await typeCh(page, 99999);
+    check('hard: 4 digits max', (await page.textContent('#chAmountDisplay')).replace(/[^0-9]/g, '') === '9999');
+    await tap(page, '#chKeypad [data-key="done"]');
+    await page.waitForFunction(() => !document.getElementById('chAmountNotice').hidden);
+    check('hard: 9,999 over the cap → あと 9,000えん, input cleared', /あと 9,000えん までなら/.test(await page.textContent('#chAmountNotice')) && (await page.textContent('#chAmountDisplay')).includes('すうじを おしてね'));
+    await typeCh(page, 2000); await tap(page, '#chKeypad [data-key="done"]'); await waitScreen(page, 'ch-confirm'); await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('hard: 2,000 charged → 3,000', (await state(page)).balance === 3000);
+    // cap setting: shown, saved, applied
+    await setBtn(page, '[data-level="normal"]'); await resetWallet(page);
+    check('cap auto (normal) = 3,000; never below the starting money (start 10,000 → 10,000)', await page.evaluate(() => window.cashlessTest.capFor('normal') === 3000));
+    await setBtn(page, '[data-cap="30000"]');
+    check('cap 30,000 saved and used', await page.evaluate(() => JSON.parse(localStorage.getItem('donomana-cashless-settings-v1')).cap === '30000' && window.cashlessTest.capFor('normal') === 30000));
+    await setBtn(page, '[data-cap="1000"]');
+    check('cap 1,000 with 1,000 in the phone: full at once (home notice shown right away, while the settings were changed)', (await homeNotice(page)) === 'スマホの おかねが いっぱいだよ。つかって へらしたら、また チャージ できるよ');
+    await setMany(page, ['[data-cap="auto"]', '[data-start="10000"]']);
+    check('start 10,000 lifts the auto cap to 10,000 (the cap is never below the starting money)', await page.evaluate(() => window.cashlessTest.capFor('normal') === 10000));
+    await page.reload(); await settings(page);
+    check('cap setting row exists and persists after a reload', !!(await page.$('#lblCap')) && (await page.getAttribute('[data-cap="auto"]', 'aria-pressed')) === 'true');
+    await closeSettings(page);
+    const help = await page.textContent('#helpSheet');
+    check('help: チャージする explained (入る だけ・ばんごうは いれない), and the settings list mentions the cap', /チャージする/.test(help) && /チャージは おかねが はいる だけなので、ばんごうは いれません/.test(help) && /チャージの うえ（スマホの おかねの いっぱい）/.test(help) && !/だまされ|あぶない|わるい ?ひと/.test(help));
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    // few money: the home notice points to チャージ (not to the teacher), and the level's price list still decides
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.addInitScript(() => { if (!localStorage.getItem('donomana-cashless-wallet-v1')) localStorage.setItem('donomana-cashless-wallet-v1', JSON.stringify({ schemaVersion: 1, balance: 10, history: [], paidTxns: [], otpCount: 0 })); });
+    await page.goto(APP);
+    check('few money (10えん): 「れんしゅうの おかねが すくなく なりました。「チャージ」で おかねを いれよう」', (await homeNotice(page)) === 'れんしゅうの おかねが すくなく なりました。「チャージ」で おかねを いれよう');
+    await openCharge(page); await typeCh(page, 90); await tap(page, '#chKeypad [data-key="done"]'); await waitScreen(page, 'ch-confirm'); await tap(page, '#chGo'); await waitScreen(page, 'done');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    check('after charging the low-money notice is gone', (await homeNotice(page)) === '' && (await state(page)).balance === 100);
+    await resetWallet(page);
+    check('「もとに もどす」 still works: back to 1,000 and the とりひきりれき (charges too) is cleared', (await state(page)).balance === 1000 && (await state(page)).history === 0);
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 18c. チャージ（スイッチスキャン・視線で 最後まで）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setBtn(page, '[data-level="easy"]'); await resetWallet(page);
+    await setBtn(page, '[data-scan-on="1"]'); await page.clock.runFor(300);
+    async function scanPress(sel) {
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(400);
+        if (await page.evaluate(s => document.activeElement && document.activeElement.matches(s), sel)) { await page.keyboard.press('Space'); await page.clock.runFor(100); return; }
+        await page.clock.runFor(2300);
+      }
+      throw new Error('scanPress: never reached ' + sel);
+    }
+    await scanPress('#goCharge'); await waitScreen(page, 'ch-amount');
+    await scanPress('#chChoices .amount-choice:nth-child(1)'); await waitScreen(page, 'ch-confirm');
+    await scanPress('#chGo'); await waitScreen(page, 'done');
+    check('switch scan: チャージ all the way (amount → confirm → done): 500 → 600', (await state(page)).balance === 600, await state(page));
+    const r = (await recs(page)).filter(e => e.activity === 'cashless-charge').pop();
+    check('record notes switchScan true and the input method (switch)', r.payload.switchScan === true && r.inputMethod === 'switch', r);
+    check('no runtime errors (switch scan)', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setBtn(page, '[data-level="easy"]'); await resetWallet(page);
+    await setBtn(page, '[data-gaze="1"]');
+    async function look(sel) {
+      await page.mouse.move(1, 1);
+      await page.clock.runFor(1500);
+      const box = await page.locator(sel).first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.clock.runFor(300); await page.clock.runFor(1300);
+    }
+    await look('#goCharge'); await waitScreen(page, 'ch-amount');
+    await look('#chChoices .amount-choice:nth-child(1)'); await waitScreen(page, 'ch-confirm');
+    await look('#chGo'); await waitScreen(page, 'done');
+    check('gaze dwell: チャージ all the way: 500 → 600', (await state(page)).balance === 600, await state(page));
+    const r = (await recs(page)).filter(e => e.activity === 'cashless-charge').pop();
+    check('record notes gaze true and the input method (gaze)', r.payload.gaze === true && r.inputMethod === 'gaze', r);
+    check('no runtime errors (gaze)', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    const src = fs.readFileSync(path.join(ROOT, 'cashless-app.html'), 'utf8');
+    check('Phase 3 text has none of the words not to use (だまされる / あぶない / わるい ひと)', !/だまされ|あぶない|わるい ?ひと|あぶなく|だます/.test(src));
+    check('the charge screens contain no personal-data fields (no inputs outside the settings sheet)', (src.match(/<input/g) || []).length === 0);
   }
 
   await browser.close();

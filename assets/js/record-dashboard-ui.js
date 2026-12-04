@@ -115,7 +115,9 @@
     'cashless-barcode': 'バーコードで はらう',
     'cashless-qr': 'QRコードで はらう',
     'cashless-transfer': 'ともだちに おくる',
-    'cashless-otp': 'ばんごうを いれる'
+    'cashless-otp': 'ばんごうを いれる',
+    // Phase CASHLESS-3: チャージ(おうちの ひとから もらった げんきんを スマホの おかねに いれる)
+    'cashless-charge': 'チャージする'
   };
 
   // マッピングにない内部コードは、教師にプログラム変数名をそのまま見せないため
@@ -148,6 +150,7 @@
     mistakes: 'まちがえた数',
     itemCount: '商品点数',
     totalAmount: '合計金額（円）',
+    chargedAmount: 'チャージした金額（円）',
     paymentReceived: 'おあずかり（円）',
     change: 'おつり（円）',
     retried: 'やり直し回数',
