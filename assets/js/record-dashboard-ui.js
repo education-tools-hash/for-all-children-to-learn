@@ -111,8 +111,11 @@
     // 1活動=のうかの人に りんごを とどける「おつかい」、RINGO-POTTON-LEARNING-RECORD-1)
     'ringo-delivery': 'りんごの おつかい',
     // cashless-app: activity 'cashless-barcode' | 'cashless-qr'(App ID名前空間付き、ringo-と同型。Phase CASHLESS-1)
+    // + 'cashless-transfer'(ともだちに おくる) | 'cashless-otp'(ばんごうを いれる)(Phase CASHLESS-2)
     'cashless-barcode': 'バーコードで はらう',
-    'cashless-qr': 'QRコードで はらう'
+    'cashless-qr': 'QRコードで はらう',
+    'cashless-transfer': 'ともだちに おくる',
+    'cashless-otp': 'ばんごうを いれる'
   };
 
   // マッピングにない内部コードは、教師にプログラム変数名をそのまま見せないため

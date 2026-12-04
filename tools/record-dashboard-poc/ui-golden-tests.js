@@ -58,6 +58,7 @@ console.log('\n=== 2. activityLabel() ===');
   check('nazori mode codes mapped to Japanese labels (not raw "wide"/"single")', ui.activityLabel('wide') === '続けて書く' && ui.activityLabel('single') === '一文字ずつ');
   check('ringo-potton-app activity code mapped (not raw "ringo-delivery")', ui.activityLabel('ringo-delivery') === 'りんごの おつかい');
   check('cashless-app activity codes mapped (not raw "cashless-barcode"/"cashless-qr")', ui.activityLabel('cashless-barcode') === 'バーコードで はらう' && ui.activityLabel('cashless-qr') === 'QRコードで はらう');
+  check('cashless-app Phase 2 activity codes mapped (not raw "cashless-transfer"/"cashless-otp")', ui.activityLabel('cashless-transfer') === 'ともだちに おくる' && ui.activityLabel('cashless-otp') === 'ばんごうを いれる');
   check('unknown/empty/non-string falls back to 活動', ui.activityLabel('unknown') === '活動' && ui.activityLabel('') === '活動' && ui.activityLabel(null) === '活動' && ui.activityLabel(undefined) === '活動');
 })();
 

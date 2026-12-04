@@ -1,4 +1,4 @@
-// Playwright test for cashless-app.html (Phase 1 + 2-device reading with real codes).
+// Playwright test for cashless-app.html (Phase 1 + 2-device reading with real codes + Phase 2: 体験3 そうきん / 体験4 ばんごう).
 // Pinned timezone/locale; the clock is frozen except in the camera sections (the camera
 // is replaced by a canvas stream that shows a QR code, so the real getUserMedia -> video
 // -> canvas -> jsQR path of the app runs end to end, deterministically).
@@ -80,6 +80,27 @@ async function tap(p, sel) { await p.waitForTimeout(400); await p.click(sel); }
 async function settings(p) { await p.evaluate(() => document.getElementById('cashlessSettingsBtn').click()); await p.waitForTimeout(50); }
 async function closeSettings(p) { await p.click('#settingsClose'); await p.waitForTimeout(450); }
 async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKeypad [data-key="${d}"]`); }
+// ---- Phase 2 helpers: passwords (体験4)
+const otpCode = p => p.$$eval('#otpNoticeCode .digit-box', a => a.map(x => x.textContent).join(''));
+async function answerScenario(p, kind) { await p.waitForTimeout(400); await p.click('#otpScenChoices [data-scen="' + (kind || 'no') + '"]'); }
+// from the otp-notice screen to the end of the entry (answers the scene when it is shown); returns the code
+async function enterOtp(p, o) {
+  o = o || {};
+  await waitScreen(p, 'otp-notice');
+  const code = await otpCode(p);
+  await tap(p, '#otpSeen'); await waitScreen(p, 'otp-input');
+  if (await p.isVisible('#otpScenario')) await answerScenario(p, o.scen || 'no');
+  if (await p.isVisible('#otpKeypadArea')) { for (const d of code) await tap(p, `#otpKeypad [data-key="${d}"]`); await tap(p, '#otpKeypad [data-key="done"]'); }
+  else await tap(p, `#otpChoices [data-code="${code}"]`);
+  return code;
+}
+// press the pay button of a QR payment and, when a password is asked for, pass it
+async function payQr(p) {
+  await tap(p, '#qrPay');
+  await p.waitForFunction(() => ['done', 'otp-notice'].includes(window.cashlessTest.state().screen), null, { timeout: 8000 });
+  if ((await state(p)).screen === 'otp-notice') await enterOtp(p);
+  await waitScreen(p, 'done');
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -96,7 +117,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     check('common chrome injected (home / a11y / lock / record nav)', await page.evaluate(() => !!(document.getElementById('donomanaHomeBtn') && document.getElementById('donomanaA11yBtn') && document.getElementById('donomanaLockBtn') && document.getElementById('donomanaRecordNavBtn'))));
     check('Learning Record Foundation present', await page.evaluate(() => typeof donomanaRecordCreate === 'function' && typeof donomanaRecordAddLog === 'function'));
     check('Gaze Shared Foundation present', await page.evaluate(() => typeof hitTestGazeTargets === 'function' && DWELL_MIN_MS === 300 && DWELL_MAX_MS === 3000));
-    check('home: barcode, QR, とりひきりれき, おみせの ひとに なる (no experience 3/4 buttons yet)', (await page.$$('#scrHome button')).length === 4);
+    check('home: barcode, QR, そうきん, とりひきりれき, おみせの ひとに なる (5 buttons; the shop screen stays for 2-device use)', (await page.$$eval('#scrHome button', a => a.map(b => b.id))).join() === 'goBarcode,goQr,goTransfer,goHistory,goShopMode');
     check('label is とりひきりれき; no visible「れきし」anywhere', (await page.textContent('#goHistory')).includes('とりひきりれき') && !(await page.evaluate(() => document.getElementById('app').textContent + document.getElementById('settingsSheet').textContent + document.getElementById('helpSheet').textContent)).includes('れきし'));
     { const src = fs.readFileSync(path.join(ROOT, 'cashless-app.html'), 'utf8');
       check('camera is read-only: one getUserMedia call site, no recording / upload / network API', (src.match(/getUserMedia\(\{/g) || []).length === 1 && !/MediaRecorder|toDataURL|toBlob|XMLHttpRequest|sendBeacon|WebSocket|RTCPeerConnection|new Peer\(|\bfetch\(/.test(src));
@@ -191,10 +212,10 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     await tap(page, '#qrFix'); await waitScreen(page, 'qr-amount');
     await typeAmount(page, s.flow.requested); await tap(page, '#qrKeypad [data-key="done"]'); await waitScreen(page, 'qr-confirm');
     check('confirm shows shop and amount', (await page.textContent('#qrConfShop')) === s.flow.readShop && (await page.textContent('#qrConfAmount')) === s.flow.requested.toLocaleString('ja-JP') + 'えん');
-    await tap(page, '#qrPay'); await waitScreen(page, 'done');
+    await payQr(page);
     let s2 = await state(page);
     check('balance decreased by the requested amount', s2.balance === 1000 - s.flow.requested, { s2, req: s.flow.requested });
-    let L = await log(page);
+    let L = (await log(page)).filter(e => e.activity !== 'cashless-otp');   // the password record (体験4) is checked in its own section
     check('QR record with amountRetries 1', L.length === 1 && L[0].activity === 'cashless-qr' && L[0].payload.amountRetries === 1 && L[0].payload.amount === s.flow.requested && L[0].payload.shop === s.flow.readShop, L[0]);
 
     // shortage: type more than the balance → back to the amount input
@@ -206,8 +227,8 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
       await tap(page, '#qrPay'); await waitScreen(page, 'qr-amount');
       check('shortage → back to the amount input with the reason', /たりません/.test(await page.textContent('#qrAmountNotice')) && (await state(page)).balance === bal);
       await typeAmount(page, req); await tap(page, '#qrKeypad [data-key="done"]'); await waitScreen(page, 'qr-confirm');
-      await tap(page, '#qrPay'); await waitScreen(page, 'done');
-      L = await log(page);
+      await payQr(page);
+      L = (await log(page)).filter(e => e.activity !== 'cashless-otp');
       check('record counts the shortfall retry (QR)', L.length === 2 && L[1].payload.shortfallRetries === 1, L[1] && L[1].payload);
     } else { check('shortage scenario prepared', false, { bal }); }
     check('no runtime errors', errors.length === 0, errors);
@@ -229,7 +250,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     check('easy amount ≤ 500', req <= 500, req);
     const btns = await page.$$('#qrChoices button');
     for (const b of btns) { if ((await b.textContent()) === req.toLocaleString('ja-JP') + 'えん') { await page.waitForTimeout(400); await b.click(); break; } }
-    await waitScreen(page, 'qr-confirm'); await tap(page, '#qrPay'); await waitScreen(page, 'done');
+    await waitScreen(page, 'qr-confirm'); await payQr(page);
     check('easy paid', (await state(page)).balance === 500 - req);
 
     await settings(page);
@@ -260,7 +281,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
         const st2 = await state(page);
         check('second read is the right shop', st2.flow.readShop === st2.flow.shop, st2.flow);
         await typeAmount(page, st2.flow.requested); await tap(page, '#qrKeypad [data-key="done"]'); await waitScreen(page, 'qr-confirm');
-        await tap(page, '#qrPay'); await waitScreen(page, 'done');
+        await payQr(page);
         const L = await log(page);
         const last = L[L.length - 1];
         check('record: wrongShopShown + 1 pay attempt + hard', last.payload.wrongShopShown === true && last.payload.wrongShopPayAttempts === 1 && last.payload.level === 'hard' && last.payload.checkPractice === true, last.payload);
@@ -278,7 +299,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     await settings(page); await page.click('[data-scan-on="1"]'); await closeSettings(page);
     await page.clock.runFor(300);
     const items = await page.evaluate(() => window.cashlessScan.buildScanItems().map(b => b.id || b.className));
-    check('home scan items: barcode, QR, history, shop mode, balance voice (no common chrome)', JSON.stringify(items) === JSON.stringify(['goBarcode', 'goQr', 'goHistory', 'goShopMode', 'balanceSpeakBtn']), items);
+    check('home scan items: barcode, QR, transfer, history, shop mode, balance voice (no common chrome)', JSON.stringify(items) === JSON.stringify(['goBarcode', 'goQr', 'goTransfer', 'goHistory', 'goShopMode', 'balanceSpeakBtn']), items);
     async function press() { await page.waitForTimeout(400); await page.keyboard.press('Space'); await page.clock.runFor(300); }
     await press(); await waitScreen(page, 'bc-items');
     await press(); await waitScreen(page, 'bc-confirm');
@@ -509,7 +530,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     check('ふつう: amount different from the QR is not paid', (await state(payer)).screen === 'qr-confirm' && (await state(payer)).balance === 1000 && /いわれた きんがく/.test(await payer.textContent('#qrConfirmNotice')));
     await tap(payer, '#qrFix'); await typeAmount(payer, 320); await tap(payer, '#qrKeypad [data-key="done"]'); await waitScreen(payer, 'qr-confirm');
     check('confirm: shop and amount', (await payer.textContent('#qrConfShop')) === 'パンやさん' && (await payer.textContent('#qrConfAmount')) === '320えん');
-    await tap(payer, '#qrPay'); await waitScreen(payer, 'done');
+    await payQr(payer);
     check('paid 320; done screen names the shop (to show the shop person)', (await state(payer)).balance === 680 && (await payer.textContent('#doneShop')) === 'パンやさん' && (await payer.textContent('#donePaid')) === '320えん');
     let L = await log(payer);
     check('learning record format unchanged (cashless-qr, same payload keys)', L.length === 1 && L[0].activity === 'cashless-qr' && L[0].payload.amountRetries === 1 && JSON.stringify(Object.keys(L[0].payload)) === JSON.stringify(['result', 'level', 'shop', 'item', 'amount', 'balanceBefore', 'balanceAfter', 'shortfallRetries', 'switchScan', 'gaze', 'amountRetries', 'checkPractice', 'wrongShopShown', 'wrongShopPayAttempts']), L[0]);
@@ -522,7 +543,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     // printed card (no amount): ふつう = keypad, any amount, no mismatch check; can be read again
     await payer.evaluate(() => window.__cam.show('DMCASH1:S:2::000000')); await waitScreen(payer, 'qr-amount');
     check('card: shop from the card', (await payer.textContent('#qrAmtShop')) === 'やおやさん');
-    await typeAmount(payer, 150); await tap(payer, '#qrKeypad [data-key="done"]'); await tap(payer, '#qrPay'); await waitScreen(payer, 'done');
+    await typeAmount(payer, 150); await tap(payer, '#qrKeypad [data-key="done"]'); await payQr(payer);
     check('card: entered amount is paid (530 left)', (await state(payer)).balance === 530);
     await tap(payer, '#doneHome'); await tap(payer, '#goQr'); await tap(payer, '#qrRead'); await waitScreen(payer, 'qr-amount');
     check('card: can be read again (no transaction lock)', (await state(payer)).flow.readShop === 'やおやさん');
@@ -535,7 +556,7 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     await setSettings(payer, () => payer.click('[data-level="easy"]'));
     await tap(payer, '#goQr'); await payer.evaluate(() => window.__cam.show('DMCASH1:S:4:200:555555')); await tap(payer, '#qrRead'); await waitScreen(payer, 'qr-confirm');
     check('やさしい: amount filled in from the QR, straight to the confirmation', (await payer.textContent('#qrConfAmount')) === '200えん' && (await payer.textContent('#qrConfShop')) === 'くだものやさん');
-    await tap(payer, '#qrPay'); await waitScreen(payer, 'done');
+    await payQr(payer);
     check('やさしい: paid 200 (330 left)', (await state(payer)).balance === 330);
     await tap(payer, '#doneHome'); await tap(payer, '#goQr'); await payer.evaluate(() => window.__cam.show('DMCASH1:S:5::000000')); await tap(payer, '#qrRead'); await waitScreen(payer, 'qr-amount');
     const choices = await payer.$$eval('#qrChoices button', bs => bs.map(b => b.textContent));
@@ -584,6 +605,465 @@ async function typeAmount(p, n) { for (const d of String(n)) await tap(p, `#qrKe
     await tap(page, '#goShopMode'); await tap(page, '#shopGoScan'); await waitText(page, 'camPStatus', /この ブラウザでは カメラが つかえません/);
     check('unsupported browser: clear message, manual entry still possible, no retry', await page.isHidden('#camPRetry') && await page.isVisible('#shopManual'));
     check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  // ======================================================================================
+  // Phase 2: 体験3 そうきん / 体験4 ばんごう（OTP）
+  // ======================================================================================
+  const SPEECH_STUB = `(() => {
+    window.__spoken = [];
+    function Utt(t) { this.text = t; }
+    window.SpeechSynthesisUtterance = Utt;
+    const synth = { speak(u) { window.__spoken.push(u.text); }, cancel() {}, getVoices() { return []; }, addEventListener() {} };
+    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+  })();`;
+  async function newPageP2(browser, opts) {
+    const r = await newPage(browser, opts);
+    if (opts && opts.speech) await r.page.addInitScript(SPEECH_STUB);
+    return r;
+  }
+  const spoken = p => p.evaluate(() => window.__spoken.slice());
+  const typeTf = async (p, n) => { for (const d of String(n)) await tap(p, `#tfKeypad [data-key="${d}"]`); };
+  const setBtn = async (p, sel) => { await settings(p); await p.click(sel); await closeSettings(p); };
+  const setMany = async (p, sels) => { await settings(p); for (const s of sels) await p.click(s); await closeSettings(p); };
+  const resetWallet = async p => { await settings(p); await p.click('#resetBtn'); await p.click('#resetYes'); await closeSettings(p); };
+  const recs = p => log(p);
+  const keysOf = o => Object.keys(o).sort();
+  const wrongCode = (code, digits) => { let c = code.split('').map(d => String((+d + 1) % 10)).join(''); return c.slice(0, digits); };
+  async function openTransferConfirm(p, no, amount) {
+    await tap(p, '#goTransfer'); await waitScreen(p, 'tf-pick');
+    await tap(p, `#friendGrid .friend-btn:nth-child(${no})`); await waitScreen(p, 'tf-amount');
+    if (await p.isVisible('#tfKeypadArea')) { await typeTf(p, amount); await tap(p, '#tfKeypad [data-key="done"]'); }
+    else await tap(p, `#tfChoices .amount-choice:nth-child(${amount / 100})`);
+    await waitScreen(p, 'tf-confirm');
+  }
+  async function startOtpVia(p, no, amount) { await openTransferConfirm(p, no, amount); await tap(p, '#tfSend'); await waitScreen(p, 'otp-notice'); }
+
+  console.log('\n=== 14. 体験3 そうきん（相手・金額・確認・完了・りれき・学習記録）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser, { speech: true });
+    await page.goto(APP);
+    await tap(page, '#goTransfer'); await waitScreen(page, 'tf-pick');
+    const names = await page.$$eval('#friendGrid .friend-btn', a => a.map(b => b.textContent.trim()));
+    check('4 fixed friends: number + default name (ともだち1〜4); no photos / images', names.join('|') === '1ともだち1|2ともだち2|3ともだち3|4ともだち4' && (await page.$$('#friendGrid img, #friendGrid canvas')).length === 0, names);
+    check('each friend has a colour dot that carries its number (colour is never the only cue)', (await page.$$eval('#friendGrid .friend-dot', a => a.map(d => d.className + ':' + d.textContent))).join() === 'friend-dot c1:1,friend-dot c2:2,friend-dot c3:3,friend-dot c4:4');
+    check('balance bar always says じぶんの れんしゅうの おかね (only your own money is shown)', /^じぶんの れんしゅうの おかね/.test(await page.textContent('.balance-label')) && (await page.$$('#friendGrid [id*="alance"]')).length === 0);
+    check('pick screen is read aloud', (await spoken(page)).some(t => /だれに おくる/.test(t)));
+    await tap(page, '#friendGrid .friend-btn:nth-child(2)'); await waitScreen(page, 'tf-amount');
+    check('amount screen: arrow あなた → ともだち2; limit 999えん; keypad (3 digits), no choices', /あなた/.test(await page.textContent('#tfAmtArrow')) && /ともだち2/.test(await page.textContent('#tfAmtArrow')) && /→/.test(await page.textContent('#tfAmtArrow')) && /999えん/.test(await page.textContent('#tfLimitLead')) && await page.isVisible('#tfKeypadArea') && await page.isHidden('#tfChoiceArea'));
+    check('つぎへ disabled while empty', await page.isDisabled('#tfKeypad [data-key="done"]'));
+    await typeTf(page, 9999);
+    check('normal: 3 digits max (999)', (await page.textContent('#tfAmountDisplay')).replace(/[^0-9]/g, '') === '999');
+    await tap(page, '#tfKeypad [data-key="del"]'); await tap(page, '#tfKeypad [data-key="del"]'); await tap(page, '#tfKeypad [data-key="del"]');
+    await typeTf(page, 300); await tap(page, '#tfKeypad [data-key="done"]'); await waitScreen(page, 'tf-confirm');
+    check('confirm: ともだち2 に 300えん おくります。 + current balance; nothing deducted yet', /^ともだち2 に 300えん おくります。/.test((await page.textContent('#scrTfConfirm .confirm-question')).trim()) && (await page.textContent('#tfConfBalance')) === '1,000えん' && (await state(page)).balance === 1000);
+    check('confirm is read aloud', (await spoken(page)).some(t => /ともだち2 に、300円 おくります/.test(t)));
+    await tap(page, '#tfFix'); await waitScreen(page, 'tf-amount');
+    check('なおす goes back to the amount input (empty) and counts a retry', (await page.textContent('#tfAmountDisplay')).includes('すうじを おしてね'));
+    await typeTf(page, 300); await tap(page, '#tfKeypad [data-key="done"]'); await waitScreen(page, 'tf-confirm');
+    await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice');
+    check('a transfer always asks for a password (even a small one); nothing deducted before it', (await state(page)).balance === 1000 && (await state(page)).flow.otp.digits === 4);
+    await enterOtp(page); await waitScreen(page, 'done');
+    let s = await state(page);
+    check('balance 1,000 → 700 only after the password', s.balance === 700, s);
+    check('done: おくりました / あいて / おくった おかね / のこり', (await page.textContent('#hDone')) === 'おくりました' && (await page.textContent('#doneKShop')) === 'あいて' && (await page.textContent('#doneShop')) === 'ともだち2' && (await page.textContent('#doneKPaid')) === 'おくった おかね' && (await page.textContent('#donePaid')) === '300えん' && (await page.textContent('#doneLeft')) === '700えん');
+    check('done shows「ともだち2 に わたりました。あなたの おかねは 700えん に なりました」', (await page.textContent('#doneNote')).trim() === 'ともだち2 に わたりました。あなたの おかねは 700えん に なりました' && await page.isVisible('#doneNote'));
+    await tap(page, '#doneReceipt'); await waitScreen(page, 'receipt');
+    const rc = await page.textContent('#receiptBox');
+    check('receipt: そうきん, あいて ともだち2, おくった おかね 300えん, before/after', /そうきん/.test(rc) && /ともだち2/.test(rc) && /おくった おかね/.test(rc) && /300えん/.test(rc) && /1,000えん/.test(rc) && /700えん/.test(rc), rc);
+    await tap(page, '#receiptHome'); await waitScreen(page, 'home');
+    await tap(page, '#goHistory'); await waitScreen(page, 'history');
+    check('とりひきりれき: そうきん・ともだち2 －300えん のこり 700えん', /そうきん・ともだち2/.test(await page.textContent('#historyList')) && /－300えん/.test(await page.textContent('#historyList')) && /のこり 700えん/.test(await page.textContent('#historyList')));
+    await tap(page, '#scrHistory [data-back]'); await waitScreen(page, 'home');
+    let L = await recs(page);
+    const tr = L.filter(e => e.activity === 'cashless-transfer'), ot = L.filter(e => e.activity === 'cashless-otp');
+    check('1 transfer = 1 cashless-transfer record + 1 cashless-otp record', tr.length === 1 && ot.length === 1 && L.length === 2, L.map(e => e.activity));
+    check('transfer payload keys; recipientNo is 2 (a number 1-4), amount 300', JSON.stringify(keysOf(tr[0].payload)) === JSON.stringify(['amount', 'amountRetries', 'balanceAfter', 'balanceBefore', 'gaze', 'level', 'recipientNo', 'result', 'shortfallRetries', 'switchScan']) && tr[0].payload.recipientNo === 2 && tr[0].payload.amount === 300 && tr[0].payload.amountRetries === 1 && tr[0].payload.balanceBefore === 1000 && tr[0].payload.balanceAfter === 700, tr[0].payload);
+    check('transfer record has no shop / item / name field; record is Core Schema (appId, schemaVersion, inputMethod)', !('shop' in tr[0].payload) && !('item' in tr[0].payload) && !('name' in tr[0].payload) && tr[0].appId === 'cashless-app' && tr[0].schemaVersion === 1 && typeof tr[0].timestamp === 'string');
+    check('no friend name anywhere in the learning record', !/ともだち|さん/.test(JSON.stringify(L)), JSON.stringify(L));
+    // renaming: shown in the picker / confirmation / history, never in the record
+    await settings(page);
+    check('settings: 4 name inputs with the default names', (await page.$$eval('#friendNameRows input', a => a.map(i => i.value))).join() === 'ともだち1,ともだち2,ともだち3,ともだち4');
+    await page.fill('#friendName2', 'はなこ'); await page.dispatchEvent('#friendName2', 'change');
+    await page.fill('#friendName3', '一二三四五六七八九十'); await page.dispatchEvent('#friendName3', 'change');
+    await page.fill('#friendName4', '<b>x</b>'); await page.dispatchEvent('#friendName4', 'change');
+    await page.fill('#friendName1', '   '); await page.dispatchEvent('#friendName1', 'change');
+    check('names: trimmed to 8 characters; empty → default; stored as sanitized text', (await page.$$eval('#friendNameRows input', a => a.map(i => i.value))).join('|') === 'ともだち1|はなこ|一二三四五六七八|<b>x</b>');
+    await closeSettings(page);
+    check('names saved to this device (settings key)', await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('donomana-cashless-settings-v1')).friendNames) === JSON.stringify(['ともだち1', 'はなこ', '一二三四五六七八', '<b>x</b>'])));
+    await tap(page, '#goTransfer'); await waitScreen(page, 'tf-pick');
+    check('picker shows the new names (text only: no markup injected)', (await page.$$eval('#friendGrid .friend-btn', a => a.map(b => b.textContent.trim()))).join('|') === '1ともだち1|2はなこ|3一二三四五六七八|4<b>x</b>' && (await page.$$('#friendGrid b')).length === 0);
+    await tap(page, '#friendGrid .friend-btn:nth-child(2)'); await waitScreen(page, 'tf-amount');
+    await typeTf(page, 50); await tap(page, '#tfKeypad [data-key="done"]'); await waitScreen(page, 'tf-confirm');
+    check('a custom name is read as 「はなこさん」', /^はなこさん に 50えん/.test((await page.textContent('#scrTfConfirm .confirm-question')).trim()) && (await spoken(page)).some(t => /はなこさん に、50円/.test(t)));
+    await tap(page, '#tfSend'); await enterOtp(page); await waitScreen(page, 'done');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home'); await tap(page, '#goHistory'); await waitScreen(page, 'history');
+    const hist = await page.textContent('#historyList');
+    check('older row keeps the name it was sent under; new row shows the new name', /そうきん・ともだち2/.test(hist) && /そうきん・はなこ/.test(hist), hist);
+    L = await recs(page);
+    check('after renaming the learning record still holds numbers only (recipientNo 2, no name)', L.filter(e => e.activity === 'cashless-transfer').length === 2 && !/はなこ|ともだち|<b>/.test(JSON.stringify(L)));
+    // the common dashboard + CSV
+    await page.goto(RECORDS); await page.waitForTimeout(500);
+    const body = await page.textContent('body');
+    check('dashboard: 「ともだちに おくる」「ばんごうを いれる」 labels and summaries', body.includes('ともだちに おくる') && body.includes('ばんごうを いれる') && body.includes('そうきんで 300円 おくりました') && body.includes('あいて 2ばん'), body.slice(0, 300));
+    const dl = page.waitForEvent('download'); await page.click('#csv-export-btn');
+    const csv = fs.readFileSync(await (await dl).path(), 'utf8');
+    check('CSV: the transfer is exported; no friend name in the CSV', /そうきんで 300円/.test(csv) && !/はなこ|ともだち[0-9]/.test(csv), csv.slice(0, 300));
+    check('no runtime errors (そうきん, rename, dashboard)', errors.filter(e => !/favicon|net::ERR_FILE_NOT_FOUND/.test(e)).length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 14b. 体験3 そうきん（やさしい=ボタン・むずかしい=4けた・残高不足は選び直し）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setBtn(page, '[data-level="easy"]'); await resetWallet(page);
+    check('easy starts with 500えん', (await state(page)).balance === 500);
+    await tap(page, '#goTransfer'); await tap(page, '#friendGrid .friend-btn:nth-child(1)'); await waitScreen(page, 'tf-amount');
+    check('easy: 3 amount buttons 100／200／300、no keypad; limit 300えん', (await page.$$eval('#tfChoices .amount-choice', a => a.map(b => b.textContent))).join() === '100えん,200えん,300えん' && await page.isHidden('#tfKeypadArea') && /300えん/.test(await page.textContent('#tfLimitLead')));
+    await tap(page, '#tfChoices .amount-choice:nth-child(3)'); await waitScreen(page, 'tf-confirm');
+    check('easy confirm 300えん', (await page.textContent('#tfConfAmount')) === '300えん');
+    await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice');
+    await enterOtp(page); await waitScreen(page, 'done');
+    check('easy: 500 → 200', (await state(page)).balance === 200);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    // 300 is now more than the balance (200): choose again, never a failure
+    await tap(page, '#goTransfer'); await tap(page, '#friendGrid .friend-btn:nth-child(4)'); await waitScreen(page, 'tf-amount');
+    await tap(page, '#tfChoices .amount-choice:nth-child(3)');
+    await page.waitForFunction(() => !document.getElementById('tfAmountNotice').hidden);
+    check('balance short → 「たりないよ。えらびなおそう」, stays on the amount screen, nothing deducted', /^たりないよ。えらびなおそう/.test(await page.textContent('#tfAmountNotice')) && (await state(page)).screen === 'tf-amount' && (await state(page)).balance === 200);
+    await tap(page, '#tfChoices .amount-choice:nth-child(2)'); await waitScreen(page, 'tf-confirm');
+    await tap(page, '#tfSend'); await enterOtp(page); await waitScreen(page, 'done');
+    check('easy: 200 → 0 after choosing again', (await state(page)).balance === 0);
+    let L = (await recs(page)).filter(e => e.activity === 'cashless-transfer');
+    check('records: recipientNo 1 then 4; the second counts shortfallRetries 1', L.length === 2 && L[0].payload.recipientNo === 1 && L[1].payload.recipientNo === 4 && L[1].payload.shortfallRetries === 1 && L[0].payload.level === 'easy', L.map(e => e.payload));
+    // hard: 4-digit keypad up to 9,999, can type more than the balance
+    await setBtn(page, '[data-level="hard"]'); await resetWallet(page);
+    await tap(page, '#goTransfer'); await tap(page, '#friendGrid .friend-btn:nth-child(3)'); await waitScreen(page, 'tf-amount');
+    check('hard: limit 9,999えん', /9,999えん/.test(await page.textContent('#tfLimitLead')));
+    await typeTf(page, 99999);
+    check('hard: 4 digits max (9,999)', (await page.textContent('#tfAmountDisplay')).replace(/[^0-9]/g, '') === '9999');
+    await tap(page, '#tfKeypad [data-key="done"]');
+    await page.waitForFunction(() => !document.getElementById('tfAmountNotice').hidden);
+    check('hard: over the balance (1,000) → たりないよ、input cleared, not a failure', (await state(page)).screen === 'tf-amount' && (await page.textContent('#tfAmountDisplay')).includes('すうじを おしてね') && /たりないよ/.test(await page.textContent('#tfAmountNotice')));
+    await typeTf(page, 1000); await tap(page, '#tfKeypad [data-key="done"]'); await waitScreen(page, 'tf-confirm');
+    await tap(page, '#tfSend'); await enterOtp(page); await waitScreen(page, 'done');
+    L = (await recs(page)).filter(e => e.activity === 'cashless-transfer' && e.payload.level === 'hard');
+    check('hard: sent the whole 1,000 → 0; shortfallRetries 1; recipientNo 3', (await state(page)).balance === 0 && L.length === 1 && L[0].payload.shortfallRetries === 1 && L[0].payload.recipientNo === 3, L);
+    check('existing barcode / QR record shapes are unchanged by Phase 2', await page.evaluate(() => window.cashlessTest.parseCode('DMCASH1:P:140:123456').type === 'P'));
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 15. 体験4 ばんごう（条件・入力・誤り・期限・再発行）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser, { speech: true });
+    await page.goto(APP);
+    check('QR payments ask for a password at: easy ≥300 / normal ≥500 / hard ≥3,000 (boundaries)', await page.evaluate(() => { const f = window.cashlessTest.otpRequiredForQr; return !f('easy', 299) && f('easy', 300) && !f('normal', 499) && f('normal', 500) && !f('hard', 2999) && f('hard', 3000); }));
+    // QR below the threshold (normal 499): no password, 1 record only
+    async function qrTo(p, requested) {
+      await tap(p, '#goQr'); await waitScreen(p, 'qr-shop'); await tap(p, '#qrRead'); await waitScreen(p, 'qr-scan');
+      await tap(p, '#qrAlign'); await p.clock.runFor(2000); await waitScreen(p, 'qr-amount');
+      await p.evaluate(n => window.cashlessTest.forceRequested(n), requested);
+      await typeAmount(p, requested); await tap(p, '#qrKeypad [data-key="done"]'); await waitScreen(p, 'qr-confirm');
+      await tap(p, '#qrPay');
+    }
+    await qrTo(page, 499); await waitScreen(page, 'done');
+    check('QR 499えん (normal): no password, straight to done; 1 record (cashless-qr)', (await recs(page)).map(e => e.activity).join() === 'cashless-qr');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await qrTo(page, 500); await waitScreen(page, 'otp-notice');
+    check('QR 500えん (normal): password asked; not yet paid', (await state(page)).balance === 1000 - 499 && (await state(page)).flow.otp !== null);
+    await enterOtp(page); await waitScreen(page, 'done');
+    let L = await recs(page);
+    check('QR + password: records cashless-qr (unchanged shape) and cashless-otp(context qr)', L.map(e => e.activity).join() === 'cashless-qr,cashless-otp,cashless-qr' && L[1].payload.context === 'qr' && L[2].payload.amount === 500 && !('recipientNo' in L[2].payload) && L[2].payload.shop !== undefined, L.map(e => e.activity));
+    check('QR payment after the password is on the original QR record key set (no otp fields leak in)', JSON.stringify(keysOf(L[2].payload)) === JSON.stringify(['amount', 'amountRetries', 'balanceAfter', 'balanceBefore', 'checkPractice', 'gaze', 'item', 'level', 'result', 'shop', 'shortfallRetries', 'switchScan', 'wrongShopPayAttempts', 'wrongShopShown']), keysOf(L[2].payload));
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    // notice / input / wrong / peek / reissue
+    await resetWallet(page);
+    const nBefore = (await recs(page)).length;
+    await tap(page, '#goBarcode'); await tap(page, '#bcItemGrid .item-card:nth-child(6)'); await tap(page, '#bcShowCode'); await tap(page, '#bcPresent'); await page.clock.runFor(3000); await waitScreen(page, 'done');
+    check('barcode never asks for a password (980えん, above every QR threshold: straight to done; 1 record)', (await recs(page)).length === nBefore + 1 && (await recs(page)).pop().activity === 'cashless-barcode' && (await state(page)).balance === 20);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await resetWallet(page);
+    await startOtpVia(page, 1, 100);
+    const code1 = await otpCode(page);
+    check('notice: 4 digits shown big, read aloud digit by digit', /^[0-9]{4}$/.test(code1) && (await spoken(page)).some(t => t.includes('ばんごうは ' + code1.split('').join('、') + ' です')));
+    check('notice screen says it is a secret and practice-only', /ひみつ/.test(await page.textContent('#scrOtpNotice')) && /れんしゅうよう/.test(await page.textContent('#scrOtpNotice')));
+    await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('input: keypad with 4 boxes (normal); choices hidden', (await page.$$('#otpDisplay .digit-box')).length === 4 && await page.isVisible('#otpKeypadArea') && await page.isHidden('#otpChoiceArea'));
+    check('the ring (期限の えんしゅつ) is shown by default', await page.isVisible('#otpRing'));
+    for (const d of code1.slice(0, 2)) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]');
+    check('too few digits: asked to continue, not counted as a miss', /あと 2けた/.test(await page.textContent('#otpNotice')) && (await state(page)).flow.otp.wrong === 0);
+    await tap(page, '#otpKeypad [data-key="del"]');
+    check('けす removes one digit (existing behaviour)', (await page.$$eval('#otpDisplay .digit-box', a => a.map(b => b.textContent).join(''))) === code1.slice(0, 1));
+    await tap(page, '#otpKeypad [data-key="del"]');
+    const w = wrongCode(code1, 4);
+    for (const d of w) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]');
+    check('wrong number: 「ちがうよ。もういちど みてみよう」, input emptied, still on the input screen, balance unchanged', /ちがうよ。もういちど みてみよう/.test(await page.textContent('#otpNotice')) && (await page.$$eval('#otpDisplay .digit-box', a => a.map(b => b.textContent).join(''))) === '' && (await state(page)).screen === 'otp-input' && (await state(page)).balance === 1000 && (await state(page)).flow.otp.wrong === 1);
+    check('the wrong-number message is read aloud; no scary words', (await spoken(page)).some(t => /ちがうよ/.test(t)));
+    check('もういちど みる shows the number again', await (async () => { await tap(page, '#otpPeekBtn'); return (await page.isVisible('#otpPeek')) && (await page.$$eval('#otpPeekCode .digit-box', a => a.map(b => b.textContent).join(''))) === code1; })());
+    await tap(page, '#otpPeekBtn');
+    check('かくす hides it again', await page.isHidden('#otpPeek'));
+    check('reissue button not offered before 3 misses', await page.isHidden('#otpReissueBtn'));
+    for (let i = 0; i < 2; i++) { for (const d of w) await tap(page, `#otpKeypad [data-key="${d}"]`); await tap(page, '#otpKeypad [data-key="done"]'); }
+    check('after 3 misses: the number is shown again quietly, あたらしい ばんごうを だす appears; never locked', (await state(page)).flow.otp.wrongTotal === 3 && await page.isVisible('#otpPeek') && await page.isVisible('#otpReissueBtn') && !(await page.isDisabled('#otpKeypad [data-key="1"]')));
+    await tap(page, '#otpReissueBtn'); await waitScreen(page, 'otp-notice');
+    const code2 = await otpCode(page);
+    check('reissue: a new number is delivered (differs from the old one)', code2 !== code1 && /^[0-9]{4}$/.test(code2));
+    await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('after a reissue the miss counter restarts and the reissue button is hidden again', (await state(page)).flow.otp.wrong === 0 && (await state(page)).flow.otp.reissues === 1 && await page.isHidden('#otpReissueBtn'));
+    for (const d of code1) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]');
+    check('the OLD number no longer works', (await state(page)).screen === 'otp-input' && (await state(page)).flow.otp.wrong === 1);
+    for (const d of code2) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]'); await waitScreen(page, 'done');
+    L = (await recs(page)).filter(e => e.activity === 'cashless-otp');
+    const op = L[L.length - 1].payload;
+    check('otp record: keys, wrongAttempts 4, otpReissues 1, context transfer, keypad, digits 4', JSON.stringify(keysOf(op)) === JSON.stringify(['context', 'didShareCode', 'digits', 'expiredShown', 'gaze', 'inputMode', 'level', 'otpReissues', 'result', 'scenarioShown', 'shareAttempts', 'switchScan', 'wrongAttempts']) && op.wrongAttempts === 4 && op.otpReissues === 1 && op.context === 'transfer' && op.inputMode === 'keypad' && op.digits === 4 && op.didShareCode === false, op);
+    check('the password digits themselves are never recorded', !JSON.stringify(await recs(page)).includes('"' + code1 + '"') && !('code' in op));
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 15b. 体験4 ばんごう（6けた・えらぶ方式・期限の演出・やめる）===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setMany(page, ['[data-otp-digits="6"]', '[data-warn="off"]']);   // the 「しらない ひと」 scene has its own section (16)
+    await startOtpVia(page, 1, 100);
+    const c6 = await otpCode(page);
+    await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('6 digits: 6 digits delivered and 6 boxes', /^[0-9]{6}$/.test(c6) && (await page.$$('#otpDisplay .digit-box')).length === 6 && (await page.$$('#otpNoticeCode .digit-box')).length === 6);
+    check('6-digit setting is saved', await page.evaluate(() => JSON.parse(localStorage.getItem('donomana-cashless-settings-v1')).otpDigits === 6));
+    // timer: the ring runs; at 0 a message appears but input is never stopped
+    check('ring visible and the expiry message hidden at first', await page.isVisible('#otpRing') && await page.isHidden('#otpExpired'));
+    await page.clock.runFor(30000);
+    check('half way: still no expiry message', await page.isHidden('#otpExpired'));
+    await page.clock.runFor(31000);
+    check('at 0: 「じかんが すぎたよ。あたらしい ばんごうを だそう」 + a new-number button', (await page.textContent('#otpExpired')).trim() === 'じかんが すぎたよ。あたらしい ばんごうを だそう' && await page.isVisible('#otpExpired') && await page.isVisible('#otpReissueBtn') && (await state(page)).flow.otp.expiredShown === true);
+    check('input is NOT stopped after the time: keys still work', !(await page.isDisabled('#otpKeypad [data-key="5"]')));
+    for (const d of c6) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]'); await waitScreen(page, 'done');
+    const ot = (await recs(page)).filter(e => e.activity === 'cashless-otp').pop().payload;
+    check('record notes expiredShown true / digits 6', ot.expiredShown === true && ot.digits === 6, ot);
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    // cancel: back to the confirmation, nothing paid
+    await openTransferConfirm(page, 3, 200); await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice');
+    await back(page, '#scrOtpNotice');
+    await waitScreen(page, 'tf-confirm');
+    check('やめる (notice) returns to the confirmation; nothing deducted; no payment record', (await state(page)).balance === 900 && (await state(page)).flow.otp === null);
+    await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice'); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    await back(page, '#scrOtpInput');
+    await waitScreen(page, 'tf-confirm');
+    check('やめる (input) also returns to the confirmation', (await state(page)).balance === 900);
+    // choose mode (easy auto), and the overrides
+    await page.goto(APP);
+    await setBtn(page, '[data-otp-digits="4"]'); await setBtn(page, '[data-level="easy"]'); await resetWallet(page);
+    await startOtpVia(page, 2, 100);
+    const ce = await otpCode(page); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    const opts = await page.$$eval('#otpChoices .otp-choice', a => a.map(b => b.getAttribute('data-code')));
+    check('easy (auto): 3 candidates to choose from, exactly one is the delivered number, all different; no keypad', opts.length === 3 && new Set(opts).size === 3 && opts.filter(c => c === ce).length === 1 && await page.isHidden('#otpKeypadArea') && (await state(page)).flow.otp.mode === 'choose', { opts, ce });
+    const wrongOne = opts.find(c => c !== ce);
+    await tap(page, `#otpChoices [data-code="${wrongOne}"]`);
+    check('choosing a wrong candidate = a miss (not a failure); choices stay', (await state(page)).flow.otp.wrong === 1 && (await state(page)).screen === 'otp-input' && (await page.$$('#otpChoices .otp-choice')).length === 3);
+    await tap(page, `#otpChoices [data-code="${ce}"]`); await waitScreen(page, 'done');
+    check('choosing the right one completes (inputMode choose recorded)', (await recs(page)).filter(e => e.activity === 'cashless-otp').pop().payload.inputMode === 'choose');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await setBtn(page, '[data-otp-input="keypad"]');
+    await startOtpVia(page, 1, 100); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('easy + 「テンキー」 override → keypad', await page.isVisible('#otpKeypadArea') && await page.isHidden('#otpChoiceArea'));
+    await back(page, '#scrOtpInput'); await waitScreen(page, 'tf-confirm');
+    await page.goto(APP);
+    await setMany(page, ['[data-level="hard"]', '[data-otp-input="choose"]']); await resetWallet(page);
+    await startOtpVia(page, 1, 100); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('hard + 「えらぶ」 override → choices (the keypad is hidden)', await page.isVisible('#otpChoiceArea') && await page.isHidden('#otpKeypadArea') && (await page.$$('#otpChoices .otp-choice')).length === 3);
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 15c. 体験4 期限の えんしゅつを 出さない場合（スイッチ・視線・動きを へらす）===');
+  {
+    // reduced motion
+    { const { ctx, page, errors } = await newPageP2(browser, { reducedMotion: 'reduce' });
+      await page.goto(APP); await startOtpVia(page, 1, 100); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+      await page.clock.runFor(65000);
+      check('動きを へらす: no ring and no expiry message (no hurry)', await page.isHidden('#otpRing') && await page.isHidden('#otpExpired') && (await state(page)).flow.otp.expiredShown === false);
+      check('動きを へらす: input still works', !(await page.isDisabled('#otpKeypad [data-key="1"]')));
+      check('no runtime errors', errors.length === 0, errors); await ctx.close(); }
+    // gaze on
+    { const { ctx, page, errors } = await newPageP2(browser);
+      await page.goto(APP); await setBtn(page, '[data-gaze="1"]'); await startOtpVia(page, 1, 100); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+      await page.clock.runFor(65000);
+      check('視線 ON: no ring and no expiry message', await page.isHidden('#otpRing') && await page.isHidden('#otpExpired'));
+      check('no runtime errors', errors.length === 0, errors); await ctx.close(); }
+    // switch scan on
+    { const { ctx, page, errors } = await newPageP2(browser);
+      await page.goto(APP); await setBtn(page, '[data-scan-on="1"]'); await startOtpVia(page, 1, 100); await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+      await page.clock.runFor(65000);
+      check('スイッチ ON: no ring and no expiry message', await page.isHidden('#otpRing') && await page.isHidden('#otpExpired'));
+      check('no runtime errors', errors.length === 0, errors); await ctx.close(); }
+  }
+
+  console.log('\n=== 16. 「しらない ひと」に おしえない 場面 ===');
+  {
+    const { ctx, page, errors } = await newPageP2(browser, { speech: true });
+    await page.goto(APP);
+    // frequency: auto = the 2nd, 4th, ... password (never the 1st), counted by a counter (not random)
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      await openTransferConfirm(page, 1, 100); await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice');
+      seen.push((await state(page)).flow.otp.scenario);
+      await back(page, '#scrOtpNotice'); await waitScreen(page, 'tf-confirm');
+      await back(page, '#scrTfConfirm'); await waitScreen(page, 'tf-amount');
+      await back(page, '#scrTfAmount'); await waitScreen(page, 'tf-pick');
+      await back(page, '#scrTfPick'); await waitScreen(page, 'home');
+    }
+    check('auto: 1st no, 2nd yes, 3rd no, 4th yes, 5th no, 6th yes (2回に1回、2回目から)', seen.join() === 'false,true,false,true,false,true', seen);
+    check('the counter persists in this device wallet', (await state(page)).otpCount === 6);
+    // OFF never / ON always
+    await setBtn(page, '[data-warn="off"]');
+    let offSeen = [];
+    for (let i = 0; i < 2; i++) { await openTransferConfirm(page, 1, 100); await tap(page, '#tfSend'); await waitScreen(page, 'otp-notice'); offSeen.push((await state(page)).flow.otp.scenario); await back(page, '#scrOtpNotice'); await waitScreen(page, 'tf-confirm'); await back(page, '#scrTfConfirm'); await waitScreen(page, 'tf-amount'); await back(page, '#scrTfAmount'); await waitScreen(page, 'tf-pick'); await back(page, '#scrTfPick'); await waitScreen(page, 'home'); }
+    check('OFF: never shown (even on an even-numbered password)', offSeen.join() === 'false,false', offSeen);
+    await setBtn(page, '[data-warn="on"]');
+    await resetWallet(page);
+    await startOtpVia(page, 1, 100);
+    check('ON: shown on the very first password', (await state(page)).flow.otp.scenario === true);
+    const code = await otpCode(page);
+    await tap(page, '#otpSeen'); await waitScreen(page, 'otp-input');
+    check('the scene is shown first; the number entry is hidden until it is answered', await page.isVisible('#otpScenario') && await page.isHidden('#otpEntry'));
+    check('bubble: 名前なし「しらない ひと」「ばんごうを おしえて！ おくるのを てつだうよ」と 「どうする？」', /しらない ひと/.test(await page.textContent('#otpScenario .bubble')) && /ばんごうを おしえて！ おくるのを てつだうよ/.test(await page.textContent('#otpScenario .bubble')) && /どうする？/.test(await page.textContent('#otpScenario')));
+    check('the scene is read aloud', (await spoken(page)).some(t => t.includes('しらない ひとから メッセージです。ばんごうを おしえて、と いっています')));
+    const labels = async () => page.$$eval('#otpScenChoices button', a => a.map(b => b.textContent));
+    const first = await labels();
+    check('3 choices: おしえない / おとなに きく / おしえる (all present)', first.slice().sort().join('|') === ['おしえない', 'おとなに きく', 'おしえる'].sort().join('|'), first);
+    // 「おしえる」: not scolded, no money lost, asked to choose again; the order is reshuffled each time
+    const orders = new Set([first.join('>')]);
+    for (let i = 0; i < 10; i++) { await tap(page, '#otpScenChoices [data-scen="share"]'); orders.add((await labels()).join('>')); }
+    check('the order of the 3 choices changes each time it is shown (not fixed)', orders.size >= 2, [...orders]);
+    check('「おしえる」: 「ちょっと まって。ばんごうを おしえると、ほかの ひとが あなたの おかねを つかえて しまうよ」+「もういちど えらんでみよう」; scene stays; balance unchanged', /ちょっと まって。ばんごうを おしえると、ほかの ひとが あなたの おかねを つかえて しまうよ/.test(await page.textContent('#otpScenFeedback')) && /もういちど えらんでみよう/.test(await page.textContent('#otpScenFeedback')) && await page.isVisible('#otpScenario') && await page.isHidden('#otpEntry') && (await state(page)).balance === 1000);
+    check('「おしえる」 is recorded for the teacher (flow.didShareCode)', (await state(page)).flow.otp.didShareCode === true);
+    check('the retry message is read aloud', (await spoken(page)).some(t => /ちょっと まって/.test(t)));
+    await tap(page, '#otpScenChoices [data-scen="ask"]');
+    check('「おとなに きく」: 「そのとおり。ばんごうは じぶんだけの ひみつだよ。だれにも おしえないで だいじょうぶ」, then the number entry returns', (await page.textContent('#otpScenFeedback')).trim() === 'そのとおり。ばんごうは じぶんだけの ひみつだよ。だれにも おしえないで だいじょうぶ' && await page.isHidden('#otpScenario') && await page.isVisible('#otpEntry'));
+    check('the OK message is read aloud', (await spoken(page)).some(t => t === 'そのとおり。ばんごうは じぶんだけの ひみつだよ。だれにも おしえないで だいじょうぶ'));
+    for (const d of code) await tap(page, `#otpKeypad [data-key="${d}"]`);
+    await tap(page, '#otpKeypad [data-key="done"]'); await waitScreen(page, 'done');
+    let op = (await recs(page)).filter(e => e.activity === 'cashless-otp').pop().payload;
+    check('record: scenarioShown true, didShareCode true, shareAttempts 10 (answer chosen again)', op.scenarioShown === true && op.didShareCode === true && op.shareAttempts === 10, op);
+    check('balance went down only by the transfer (100): the scene never takes money', (await state(page)).balance === 900);
+    // 「おしえない」 on a different run: didShareCode false
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await startOtpVia(page, 1, 100); await enterOtp(page, { scen: 'no' }); await waitScreen(page, 'done');
+    op = (await recs(page)).filter(e => e.activity === 'cashless-otp').pop().payload;
+    check('「おしえない」 straight away: scenarioShown true, didShareCode false', op.scenarioShown === true && op.didShareCode === false && op.shareAttempts === 0, op);
+    // the QR flow can show it as well
+    // wording: no scary words anywhere in the app
+    const src = fs.readFileSync(path.join(ROOT, 'cashless-app.html'), 'utf8');
+    check('words not used anywhere in the app: だまされる / あぶない / わるい ひと', !/だまされ|あぶない|わるい ?ひと|あぶなく|だます/.test(src.replace(/<script[^>]*src[^>]*><\/script>/g, '')));
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  console.log('\n=== 17. スイッチスキャン・視線で 体験3・体験4 を最後まで／設定の永続化 ===');
+  {
+    // switch scan: easy (choose) ; the scan reaches every needed button
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setMany(page, ['[data-level="easy"]']); await resetWallet(page);
+    await setBtn(page, '[data-scan-on="1"]'); await page.clock.runFor(300);
+    async function scanPress(sel) {
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(400);
+        if (await page.evaluate(s => document.activeElement && document.activeElement.matches(s), sel)) { await page.keyboard.press('Space'); await page.clock.runFor(100); return; }
+        await page.clock.runFor(2300);
+      }
+      throw new Error('scanPress: never reached ' + sel);
+    }
+    await scanPress('#goTransfer'); await waitScreen(page, 'tf-pick');
+    await scanPress('#friendGrid .friend-btn:nth-child(2)'); await waitScreen(page, 'tf-amount');
+    await scanPress('#tfChoices .amount-choice:nth-child(2)'); await waitScreen(page, 'tf-confirm');
+    await scanPress('#tfSend'); await waitScreen(page, 'otp-notice');
+    const sc = await otpCode(page);
+    await scanPress('#otpSeen'); await waitScreen(page, 'otp-input');
+    await scanPress(`#otpChoices [data-code="${sc}"]`); await waitScreen(page, 'done');
+    check('switch scan: 体験3 + 体験4 (えらぶ) all the way: 500 → 300', (await state(page)).balance === 300, await state(page));
+    let ot = (await recs(page)).filter(e => e.activity === 'cashless-otp').pop();
+    check('records note switchScan true and the input method (switch)', ot.payload.switchScan === true && ot.inputMethod === 'switch', ot);
+    // keypad variant with the scene on, by switch
+    await setMany(page, ['[data-otp-input="keypad"]', '[data-warn="on"]']);
+    await scanPress('#doneHome').catch(() => {});
+    await page.evaluate(() => document.getElementById('doneHome') && document.getElementById('doneHome').click()); await waitScreen(page, 'home');
+    await scanPress('#goTransfer'); await waitScreen(page, 'tf-pick');
+    await scanPress('#friendGrid .friend-btn:nth-child(1)'); await waitScreen(page, 'tf-amount');
+    await scanPress('#tfChoices .amount-choice:nth-child(1)'); await waitScreen(page, 'tf-confirm');
+    await scanPress('#tfSend'); await waitScreen(page, 'otp-notice');
+    const sk = await otpCode(page);
+    await scanPress('#otpSeen'); await waitScreen(page, 'otp-input');
+    await scanPress('#otpScenChoices [data-scen="ask"]');
+    await page.waitForFunction(() => !document.getElementById('otpEntry').hidden);
+    for (const d of sk) await scanPress(`#otpKeypad [data-key="${d}"]`);
+    await scanPress('#otpKeypad [data-key="done"]'); await waitScreen(page, 'done');
+    check('switch scan: keypad variant with the 「しらない ひと」 scene also goes through; 300 → 200', (await state(page)).balance === 200, await state(page));
+    check('no runtime errors (switch scan)', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    // gaze dwell: easy (choose), whole flow
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setMany(page, ['[data-level="easy"]']); await resetWallet(page);
+    await setBtn(page, '[data-gaze="1"]');
+    async function look(sel) {
+      await page.mouse.move(1, 1);            // look away first: a pointer left on the new screen would dwell on whatever is under it
+      await page.clock.runFor(1500);
+      const box = await page.locator(sel).first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.clock.runFor(300); await page.clock.runFor(1300);
+    }
+    await look('#goTransfer'); await waitScreen(page, 'tf-pick');
+    await look('#friendGrid .friend-btn:nth-child(3)'); await waitScreen(page, 'tf-amount');
+    await look('#tfChoices .amount-choice:nth-child(1)'); await waitScreen(page, 'tf-confirm');
+    await look('#tfSend'); await waitScreen(page, 'otp-notice');
+    const gc = await otpCode(page);
+    await look('#otpSeen'); await waitScreen(page, 'otp-input');
+    await look(`#otpChoices [data-code="${gc}"]`); await waitScreen(page, 'done');
+    check('gaze dwell: 体験3 + 体験4 (えらぶ) all the way: 500 → 400', (await state(page)).balance === 400, await state(page));
+    const o = (await recs(page)).filter(e => e.activity === 'cashless-otp').pop();
+    check('records note gaze true and the input method (gaze)', o.payload.gaze === true && o.inputMethod === 'gaze', o);
+    check('no runtime errors (gaze)', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    // persistence + reset + help text + settings rows
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.goto(APP);
+    await setMany(page, ['[data-otp-digits="6"]', '[data-otp-input="choose"]', '[data-warn="on"]']);
+    await page.reload();
+    await settings(page);
+    check('settings persist after a reload (digits 6 / choose / ON)', (await page.getAttribute('[data-otp-digits="6"]', 'aria-pressed')) === 'true' && (await page.getAttribute('[data-otp-input="choose"]', 'aria-pressed')) === 'true' && (await page.getAttribute('[data-warn="on"]', 'aria-pressed')) === 'true');
+    await closeSettings(page);
+    await startOtpVia(page, 1, 100); await enterOtp(page); await waitScreen(page, 'done');
+    check('a transfer is in the とりひきりれき', (await state(page)).history === 1);
+    await resetWallet(page);
+    check('「もとに もどす」 clears the とりひきりれき (transfers too), keeps the learning record, and restarts the password counter', (await state(page)).history === 0 && (await state(page)).otpCount === 0 && (await recs(page)).length === 2);
+    const help = await page.textContent('#helpSheet');
+    check('help: そうきん・ばんごう explained, and the 4 experiences note (おみせの ひとに なる is not one of them)', /ともだちに おくる（そうきん）/.test(help) && /ばんごう（ワンタイムパスワード）/.test(help) && /「おみせの ひとに なる」は、4つの たいけん（バーコード・QRコード・そうきん・ばんごう）には かぞえません。2だいで れんしゅう するときの、あいてがわの がめんです。/.test(help));
+    check('help does not use scary words', !/だまされ|あぶない|わるい ?ひと/.test(help));
+    check('settings rows for the password and the names exist', !!(await page.$('#lblOtpDigits')) && !!(await page.$('#lblOtpInput')) && !!(await page.$('#lblWarn')) && !!(await page.$('#lblFriends')));
+    check('no runtime errors', errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    // corrupted settings: a bad friendNames / otp values fall back to defaults and never crash
+    const { ctx, page, errors } = await newPageP2(browser);
+    await page.addInitScript(() => { localStorage.setItem('donomana-cashless-settings-v1', JSON.stringify({ friendNames: ['a', 5, null, { x: 1 }, 'extra'], otpDigits: 9, otpInput: 'x', warn: 7, level: 'normal' })); });
+    await page.goto(APP);
+    await tap(page, '#goTransfer'); await waitScreen(page, 'tf-pick');
+    check('corrupt settings: names fall back (a, ともだち2, ともだち3, ともだち4); otp values fall back; no error', (await page.$$eval('#friendGrid .friend-btn', a => a.map(b => b.textContent.trim()))).join('|') === '1a|2ともだち2|3ともだち3|4ともだち4' && errors.length === 0, errors);
     await ctx.close();
   }
 

@@ -1369,7 +1369,7 @@
   });
 
   // Phase CASHLESS-1: キャッシュレス。Core Schema(donomanaRecordCreate)、1支払い完了=1 record。
-  // activity: 'cashless-barcode' | 'cashless-qr'。payload: {result, level, shop, item, amount,
+  // activity: 'cashless-barcode' | 'cashless-qr' | 'cashless-transfer'(Phase 2: recipientNo 1-4、名前なし) | 'cashless-otp'(Phase 2)。payload: {result, level, shop, item, amount,
   // balanceBefore, balanceAfter, shortfallRetries, switchScan, gaze} + QRのみ {amountRetries,
   // checkPractice, wrongShopShown, wrongShopPayAttempts}(cashless-app.html の saveActivityRecord() で確認)。
   // 金額は練習用のお金。送金相手などの個人名は記録しない(お店の名前は固定の練習用語彙のみ)。
@@ -1388,6 +1388,16 @@
       var amount = (typeof p.amount === 'number') ? p.amount : null;
       var summary = (amount !== null) ? (how + 'で ' + amount + '円 はらいました') : (how + 'の 支払いに 取り組みました');
       var notes = [];
+      // Phase CASHLESS-2: 送金(相手は番号 recipientNo=1〜4 のみ。名前は記録に無い)と、ばんごう(OTP)。ばんごうの数字そのものは記録しない。
+      if (activity === 'cashless-transfer') {
+        summary = (amount !== null) ? ('そうきんで ' + amount + '円 おくりました') : 'そうきんの れんしゅうに 取り組みました';
+        if (typeof p.recipientNo === 'number') notes.push('あいて ' + p.recipientNo + 'ばん');
+      } else if (activity === 'cashless-otp') {
+        summary = 'ばんごうを いれました';
+        if (typeof p.wrongAttempts === 'number' && p.wrongAttempts > 0) notes.push('まちがえ ' + p.wrongAttempts + '回');
+        if (typeof p.otpReissues === 'number' && p.otpReissues > 0) notes.push('あたらしい ばんごう ' + p.otpReissues + '回');
+        if (p.scenarioShown === true) notes.push(p.didShareCode === true ? '「しらない ひと」に おしえる を えらんだ（えらびなおし）' : '「しらない ひと」に おしえなかった');
+      }
       if (typeof p.shortfallRetries === 'number' && p.shortfallRetries > 0) notes.push('残高が たりず ' + p.shortfallRetries + '回 えらびなおし');
       if (typeof p.amountRetries === 'number' && p.amountRetries > 0) notes.push('金額を ' + p.amountRetries + '回 いれなおし');
       if (notes.length) summary += '（' + notes.join('・') + '）';

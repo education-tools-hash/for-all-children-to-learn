@@ -972,6 +972,10 @@ const SR_SKIP_APPS = new Set(['hiragana-learn', 'katakana-app', 'suji-manabou', 
 // 生成物にのみ、空白のみの行から行末空白を取り除く後処理を適用する(他アプリの生成物
 // は1バイトも変更しない、injectA11yPanelToAppHtmls/詳細ページ生成の両方で使用)。
 const TRIM_GENERATED_BLANK_LINE_WS_APPS = new Set(['sakana-tsuri', 'cashless-app']); // cashless-app: 新規教材のcheckpointで git diff --check を空にするため(sakana-tsuriと同じ扱い)
+// TRIM_GENERATED_TRAILING_WS_APPS: buildA11yPanelHTML()の「すべてリセット」ハンドラ(`applyContrast('normal'); applyFont('normal'); ${srResetHTML}`)は、
+// srResetHTML が空のアプリ(SR_SKIP_APPS)で内容の後ろに空白を残す(行末空白)。この Set に登録したアプリの生成物にのみ、行末の空白を取り除く
+// 後処理を適用する(他アプリの生成物は1バイトも変更しない)。cashless-app: Phase 2 の checkpoint で git diff --check を空にし、再生成でも戻らないようにするため。
+const TRIM_GENERATED_TRAILING_WS_APPS = new Set(['cashless-app']);
 
 // 🔧 既存の独自設定ボタンを持つアプリ: セレクタを指定すると、
 // ・元のボタンは非表示にする
@@ -3706,6 +3710,9 @@ function injectA11yPanelToAppHtmls(apps) {
       }
       if (TRIM_GENERATED_BLANK_LINE_WS_APPS.has(app.filename)) {
         html = html.replace(/^[ \t]+$/gm, ''); // この教材の生成物のみ、空白だけの行から行末空白を除去(TRIM_GENERATED_BLANK_LINE_WS_APPS定義コメント参照)
+      }
+      if (TRIM_GENERATED_TRAILING_WS_APPS.has(app.filename)) {
+        html = html.replace(/[ \t]+$/gm, ''); // この教材の生成物のみ、行末の空白を除去(TRIM_GENERATED_TRAILING_WS_APPS定義コメント参照)
       }
       if (html !== original) {
         fs.writeFileSync(filePath, html, 'utf-8');
