@@ -61,19 +61,24 @@ function suite(variant) {
   /* ---------- G2 nothing else changes ---------- */
   const groupDates = new Set(exp.map((x) => x.date));
   const memberSet = new Set(exp.flatMap((x) => x.members));
+  // The old-path baselines below delete every `app`, which would also switch off the G6 rule (a manual entry of the same
+  // app on its releaseDate replaces the automatic line). Both sides must show the same automatic lines, so the baselines
+  // use an apps list where exactly those apps (derived from this variant's MANUAL_CHANGELOG) have no releaseDate.
+  const suppressed = new Set(APPS.filter((a) => a.releaseDate && manual.some((e) => e.app === a.id && e.date === a.releaseDate)).map((a) => a.id));
+  const APPS_OLD = APPS.map((a) => suppressed.has(a.id) ? Object.assign({}, a, { releaseDate: undefined }) : a);
   // (a) the behaviour before grouping: every `app` removed
   const BEFORE = H.loadVariant(variant); BEFORE.MANUAL_CHANGELOG.forEach((e) => { delete e.app; });
-  const before = BEFORE.generateChangelog(APPS);
+  const before = BEFORE.generateChangelog(APPS_OLD);
   // (b) the old path for what is left once the grouped entries are taken out
   const REST = H.loadVariant(variant);
   const restIdx = REST.MANUAL_CHANGELOG.map((e, i) => i).filter((i) => !memberSet.has(manual[i]));
   REST.MANUAL_CHANGELOG.splice(0, REST.MANUAL_CHANGELOG.length, ...restIdx.map((i) => REST.MANUAL_CHANGELOG[i]));
   REST.MANUAL_CHANGELOG.forEach((e) => { delete e.app; });
-  const rest = REST.generateChangelog(APPS);
+  const rest = REST.generateChangelog(APPS_OLD);
   // (c) the old path with each grouped entry shown on its own (verbatim) = the month count to keep
   const SOLO = H.loadVariant(variant);
   SOLO.MANUAL_CHANGELOG.forEach((e, i) => { if (memberSet.has(manual[i])) e.verbatim = true; delete e.app; });
-  const solo = SOLO.generateChangelog(APPS);
+  const solo = SOLO.generateChangelog(APPS_OLD);
 
   const outside = (items) => items.filter((i) => !groupDates.has(i.date)).map(J);
   const ob = outside(before), oa = outside(after);
@@ -102,7 +107,8 @@ function suite(variant) {
       { date: D, type: 'update', text: 'サイト全体の小さな改善', verbatim: true }
     ];
     X.MANUAL_CHANGELOG.unshift(...synth);
-    const apps2 = APPS.map((a) => a.id === A ? Object.assign({}, a, { releaseDate: D }) : a);   // A is also "released" that day
+    const E = APPS.find((a) => ![A, B, C].includes(a.id) && !synth.some((e) => e.app === a.id)).id;   // an app with no manual entry that day
+    const apps2 = APPS.map((a) => (a.id === A || a.id === E) ? Object.assign({}, a, { releaseDate: D }) : a);   // A and E are also "released" that day
     const out = X.generateChangelog(apps2).filter((i) => i.date === D);
     const groups = out.filter(isGroup);
     const ga = groups.find((i) => i.text === '「とけい」を更新しました'), gb = groups.find((i) => i.text === '「じゃんけん まなぼう！」を更新しました');
@@ -113,7 +119,10 @@ function suite(variant) {
     ok(P + 'G3 the groups come first in the day, before the other items', out.length >= 2 && isGroup(out[0]) && isGroup(out[1]));
     const others = out.filter((i) => !isGroup(i));
     ok(P + 'G3 the lone app-C entry and the no-app entry stay as their own items, unchanged', others.some((i) => i.text === '「おかねのおべんきょう」C1 ひとつだけ' && i.updateCount === 1 && !i.entries) && others.some((i) => i.text === 'サイト全体の小さな改善'), J(others.map((i) => i.text)));
-    ok(P + 'G3 the automatic「「とけい」を公開しました」is NOT inside the group (stays its own line)', ga && !ga.entries.some((e) => /公開しました/.test(e.text)) && others.some((i) => /「とけい」を公開しました/.test(i.text) || (Array.isArray(i.details) && i.details.some((d) => /「とけい」を公開しました/.test(d)))), J(others));
+    const titleE = APPS.find((a) => a.id === E).title;
+    const showsAuto = (t) => others.some((i) => i.text.indexOf('「' + t + '」を公開しました') !== -1 || (Array.isArray(i.details) && i.details.some((d) => d.indexOf('「' + t + '」を公開しました') !== -1)));
+    ok(P + 'G3 the automatic release line of an app WITHOUT a manual entry (' + E + ') is NOT inside the groups and stays its own line', ga && gb && ![ga, gb].some((g2) => g2.entries.some((e) => /公開しました/.test(e.text))) && showsAuto(titleE), J(others));
+    ok(P + 'G3 the automatic「「とけい」を公開しました」is not shown: A has manual entries on its releaseDate (G6 rule), and it is not inside the group either', ga && !ga.entries.some((e) => /公開しました/.test(e.text)) && !showsAuto('とけい'), J(others));
   }
 
   /* ---------- G4 an unknown or non-string app stops the generation ---------- */
@@ -123,6 +132,26 @@ function suite(variant) {
     let err = null;
     try { X.generateChangelog(APPS); } catch (e) { err = e; }
     ok(P + 'G4 app ' + J(bad) + ' -> error that names the bad value', !!err && /apps-data\.json に存在しません/.test(err.message) && err.message.indexOf(J(bad)) !== -1, err ? err.message : 'no error');
+  }
+
+  /* ---------- G6 a manual entry for the same app on its releaseDate replaces the automatic「…を公開しました」 ---------- */
+  // Everything is derived from apps-data.json / MANUAL_CHANGELOG (no fixed app list or count).
+  const autoTexts = (a) => [a.releaseDisplayName, a.title].filter(Boolean).map((n) => '「' + n + '」を公開しました');
+  const hasAuto = (items, a) => items.some((i) => i.date === a.releaseDate && [i.text, ...(i.entries || []).map((e) => e.text), ...(i.details || [])].some((t) => autoTexts(a).includes(t)));
+  const released = APPS.filter((a) => a.releaseDate);
+  const withManual = released.filter((a) => manual.some((e) => e.app === a.id && e.date === a.releaseDate));
+  const withoutManual = released.filter((a) => !withManual.includes(a));
+  ok(P + 'G6 no automatic release line for the ' + withManual.length + ' app(s) whose releaseDate has a manual entry of the same app', withManual.every((a) => !hasAuto(after, a)), J(withManual.filter((a) => hasAuto(after, a)).map((a) => a.id)));
+  ok(P + 'G6 the automatic release line is kept for the other ' + withoutManual.length + ' app(s) with a releaseDate', withoutManual.every((a) => hasAuto(after, a)), J(withoutManual.filter((a) => !hasAuto(after, a)).map((a) => a.id)));
+  if (withoutManual.length) {
+    const t = withoutManual[0];
+    const Y = H.loadVariant(variant);
+    Y.MANUAL_CHANGELOG.unshift({ date: t.releaseDate, type: 'new', app: t.id, text: '「' + t.title + '」を ついかしました', verbatim: true });
+    const sameDay = Y.generateChangelog(APPS);
+    ok(P + 'G6 synthetic: adding a manual entry for ' + t.id + ' on its releaseDate removes its automatic line and shows the manual entry exactly once', !hasAuto(sameDay, t) && sameDay.filter((i) => i.date === t.releaseDate && i.text === '「' + t.title + '」を ついかしました').length === 1);
+    const Z = H.loadVariant(variant);
+    Z.MANUAL_CHANGELOG.unshift({ date: '2030-02-01', type: 'update', app: t.id, text: '「' + t.title + '」を更新しました', verbatim: true });
+    ok(P + 'G6 synthetic: a manual entry of the same app on a DIFFERENT date keeps the automatic line', hasAuto(Z.generateChangelog(APPS), t));
   }
 }
 
