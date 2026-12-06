@@ -3417,6 +3417,82 @@ function updateHeroBadgeAppCount(html, apps) {
   return { html: next, status: next === html ? 'unchanged' : 'updated' };
 }
 
+// ============================================================
+//  トップページ「すべての教材」(ねらい別の全教材一覧)の静的生成(TOP-PAGE-ALL-MATERIALS-LIST-1)
+//  ・index.html のマーカー範囲 <!-- all-materials-list: 自動挿入 (generate.js) --> ... <!-- /all-materials-list --> だけを置換する。
+//  ・各教材は「主なねらい」(need 配列の先頭)の見出し1つの下にだけ置く(重複なし)。
+//  ・見出しのラベルは NEED_SEARCH_LABELS の先頭要素(既存のねらいラベル)を使う。新しいラベル定義は作らない。
+//    5番目だけ communicate と choose を1つの見出しにまとめ、表示名は communicate のラベルから導く。
+//  ・見出し内の並びは generateAppsArray の生成順(カテゴリ順→order→apps-data.json の記載順)を保つ。
+//  ・件数は常にデータから数える。検索・タブ・目的ボタンの絞り込みには連動しない(静的HTML)。冪等。
+// ============================================================
+const ALL_MATERIALS_START = '<!-- all-materials-list: 自動挿入 (generate.js) -->';
+const ALL_MATERIALS_END   = '<!-- /all-materials-list -->';
+const ALL_MATERIALS_SKIP_TARGET = 'inputMethodSection'; // 「入力方法から探す」セクションの id
+const ALL_MATERIALS_GROUPS = [
+  { needs: ['literacy'] },
+  { needs: ['numbers'] },
+  { needs: ['create'] },
+  { needs: ['notice'] },
+  { needs: ['communicate', 'choose'], combined: true },
+  { needs: ['social'] },
+  { needs: ['life'] },
+  { needs: ['time'] },
+];
+function allMaterialsEscape(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function allMaterialsGroupLabel(group) {
+  const base = NEED_SEARCH_LABELS[group.needs[0]][0];
+  if (!group.combined) return base;
+  // 「気持ちを伝える（コミュニケーション）」→「気持ちを伝える・えらぶ（コミュニケーション）」
+  const i = base.indexOf('（');
+  return i === -1 ? base + '・えらぶ' : base.slice(0, i) + '・えらぶ' + base.slice(i);
+}
+function buildAllMaterialsBlock(apps) {
+  const ordered = generateAppsArray(apps).mapped;
+  const primary = app => (app.need && app.need[0]) || '';
+  const claimed = new Set();
+  const groupsHtml = [];
+  for (const group of ALL_MATERIALS_GROUPS) {
+    const members = ordered.filter(app => group.needs.includes(primary(app)));
+    members.forEach(app => claimed.add(app.id));
+    const items = members.map(app => {
+      const iconFile = './assets/icons/' + app.id + '.png';
+      const icon = fs.existsSync(iconFile)
+        ? '<img class="all-materials-icon" src="assets/icons/' + allMaterialsEscape(app.id) + '.png" alt="" width="48" height="48" loading="lazy" decoding="async">'
+        : '<span class="all-materials-icon all-materials-icon--text" aria-hidden="true">' + allMaterialsEscape(app.icon || '') + '</span>';
+      return '      <li><a class="all-materials-item" href="app-details/' + allMaterialsEscape(app.filename) + '-detail.html">' +
+             icon + '<span class="all-materials-name">' + allMaterialsEscape(app.title) + '</span></a></li>';
+    });
+    groupsHtml.push(
+      '    <div class="all-materials-group">\n' +
+      '      <h3 class="all-materials-heading">' + allMaterialsEscape(allMaterialsGroupLabel(group)) +
+      '<span class="all-materials-count">' + members.length + '本</span></h3>\n' +
+      '      <ul class="all-materials-list">\n' + items.join('\n') + '\n      </ul>\n' +
+      '    </div>');
+  }
+  const unclaimed = ordered.filter(app => !claimed.has(app.id));
+  if (unclaimed.length > 0) {
+    console.log('⚠️  「すべての教材」: 主なねらいがどの見出しにも属さない教材があります: ' + unclaimed.map(a => a.id + '(' + primary(a) + ')').join(', '));
+  }
+  const total = ordered.length - unclaimed.length;
+  return [
+    '    <p class="all-materials-lead">全' + total + '本の教材を、ねらいごとに並べています。教科や自立活動の区分の言葉もあわせて書いています。</p>',
+    '    <a class="all-materials-skip" href="#' + ALL_MATERIALS_SKIP_TARGET + '">教材の一覧を飛ばす</a>',
+    groupsHtml.join('\n'),
+  ].join('\n');
+}
+function updateAllMaterialsList(html, apps) {
+  const s = html.indexOf(ALL_MATERIALS_START);
+  const e = html.indexOf(ALL_MATERIALS_END);
+  if (s === -1 || e === -1 || e < s || html.indexOf(ALL_MATERIALS_START, s + 1) !== -1) {
+    return { html, status: 'not-found' };
+  }
+  const next = html.slice(0, s + ALL_MATERIALS_START.length) + '\n' + buildAllMaterialsBlock(apps) + '\n    ' + html.slice(e);
+  return { html: next, status: next === html ? 'unchanged' : 'updated' };
+}
+
 function updateHomepageSEO(apps) {
   const indexPath = './index.html';
   if (!fs.existsSync(indexPath)) {
@@ -3433,7 +3509,15 @@ function updateHomepageSEO(apps) {
   const badgeRes = updateHeroBadgeAppCount(html, apps);
   html = badgeRes.html;
 
+  const allRes = updateAllMaterialsList(html, apps);
+  html = allRes.html;
+
   fs.writeFileSync(indexPath, html, 'utf-8');
+  if (allRes.status === 'not-found') {
+    console.log('⚠️  index.html の「すべての教材」一覧マーカーが見つからない(または複数ある)ため、一覧の生成をスキップしました。');
+  } else {
+    console.log(`✅ index.html の「すべての教材」一覧を${allRes.status === 'updated' ? '更新' : '維持'}しました`);
+  }
   if (badgeRes.status === 'not-found') {
     console.log('⚠️  index.html のヒーロー信頼バッジ「教材◯本」が見つからない(または複数ある)ため、件数の自動更新をスキップしました。');
   } else {
