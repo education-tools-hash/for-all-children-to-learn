@@ -128,6 +128,7 @@
     flex: none; min-width: 60px; min-height: 60px; border-radius: 50%; border: 2px solid var(--dm-color-border, #C9D3D0);
     background: #fff; font-size: 1.5rem; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
   }
+  .app[data-screen^="shop-"] .balance-bar { display: none; }   /* the shop person's screens: no balance (that is the customer's) */
   .app[data-screen="home"] .balance-bar { padding: 16px; }
   .app[data-screen="home"] .balance-value { font-size: clamp(2.25rem, 9vw, 3.25rem); }
 
@@ -792,6 +793,7 @@
         </div>
       </div>
       <p class="lead" id="bcTwoLead" hidden>おみせの ひとに よんで もらおう。「うけとりました」と いわれたら「かんりょう」を おそう。</p>
+      <p class="lead" id="bcTwoReduce" hidden>おかねは『かんりょう』を おすと へるよ</p>
       <p class="notice" id="bcCodeNotice" role="status" hidden></p>
       <div class="actions">
         <button type="button" class="big-btn" id="bcPresent">おみせに みせる</button>
@@ -909,6 +911,7 @@
         <div class="panel-row" id="doneRowShop"><span class="k" id="doneKShop">おみせ</span><span class="v" id="doneShop"></span></div>
         <div class="panel-row"><span class="k" id="doneKPaid">はらった おかね</span><span class="v big" id="donePaid"></span></div>
         <div class="panel-row"><span class="k" id="doneKLeft">のこりの おかね</span><span class="v big" id="doneLeft"></span></div>
+        <div class="panel-row" id="doneRowChange"><span class="k">おかねの へんか</span><span class="v big" id="doneChange"></span></div>
       </div>
       <p class="notice good" id="doneNote" role="status" hidden></p>
       <div class="actions">
@@ -1075,6 +1078,7 @@
     <section class="screen" id="scrShopHome" data-screen="shop-home" aria-labelledby="hShopHome" hidden>
       <div class="back-row"><button type="button" class="back-btn" data-back="home">← もどる</button></div>
       <h2 class="screen-title" id="hShopHome" tabindex="-1">おみせの ひとの がめん</h2>
+      <p class="notice" id="shopHomeNote">はらう ひとの iPadは、せっていの『つかいかた』を『2だいで』に してね</p>
       <div class="panel">
         <div class="panel-row"><span class="k">きょう うけとった おかね</span><span class="v big" id="shopTotal"></span><span class="v" id="shopCount"></span></div>
       </div>
@@ -2181,7 +2185,7 @@ function donomanaRecordFormatTracingLevel(level) {
     $('barcodeNumber').textContent = barcodeNumber(flow.amount, flow.txn);
     $('payQrArt').innerHTML = qrSVG(buildCode('P', { amount: flow.amount, txn: flow.txn }));
     var two = twoDevices();
-    $('bcPresent').hidden = two; $('bcDoneA1').hidden = !two; $('bcScanR').hidden = !two; $('bcTwoLead').hidden = !two;
+    $('bcPresent').hidden = two; $('bcDoneA1').hidden = !two; $('bcScanR').hidden = !two; $('bcTwoLead').hidden = !two; $('bcTwoReduce').hidden = !two;
     $('bcCodeNotice').hidden = true;
     show('bc-code');
     speak(two ? 'おみせの ひとに よんで もらおう。うけとりました、と いわれたら、かんりょうを おそう' : 'バーコードを おみせの ひとに みせよう');
@@ -2518,12 +2522,14 @@ function donomanaRecordFormatTracingLevel(level) {
     setDoneKind('transfer');
     $('doneShop').textContent = callName(no);
     $('donePaid').textContent = yen(flow.amount);
-    $('doneLeft').textContent = yen(wallet.balance);
+    $('doneLeft').textContent = yen(wallet.balance); showDoneChange(before);
     show('done');
     playDone();
     speak(callName(no) + ' に ' + yenVoice(flow.amount) + ' おくりました。あなたの おかねは ' + yenVoice(wallet.balance) + ' に なりました');
   }
   // the shared 完了 screen: wording for paying vs sending
+  // 完了画面: the change of the balance as "まえ → あと" (static text, no animation)
+  function showDoneChange(before) { $('doneChange').textContent = yen(before) + ' → ' + yen(wallet.balance); }
   function setDoneKind(kind) {
     var t = kind === 'transfer', c = kind === 'charge';
     $('hDone').textContent = c ? 'チャージしました' : (t ? 'おくりました' : 'はらいました');
@@ -2626,7 +2632,7 @@ function donomanaRecordFormatTracingLevel(level) {
     saveActivityRecord(before);
     setDoneKind('charge');
     $('donePaid').textContent = yen(flow.amount);
-    $('doneLeft').textContent = yen(wallet.balance);
+    $('doneLeft').textContent = yen(wallet.balance); showDoneChange(before);
     show('done');
     playDone();
     speak(yenVoice(flow.amount) + ' チャージしました。いまの おかねは ' + yenVoice(wallet.balance) + ' です');
@@ -2834,7 +2840,7 @@ function donomanaRecordFormatTracingLevel(level) {
     setDoneKind(flow.kind);
     $('doneShop').textContent = flow.shop;
     $('donePaid').textContent = yen(flow.amount);
-    $('doneLeft').textContent = yen(wallet.balance);
+    $('doneLeft').textContent = yen(wallet.balance); showDoneChange(before);
     show('done');
     playDone();
     speak(yenVoice(flow.amount) + ' はらいました。のこりは ' + yenVoice(wallet.balance) + ' です');

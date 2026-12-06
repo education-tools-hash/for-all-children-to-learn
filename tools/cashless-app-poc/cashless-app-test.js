@@ -1254,6 +1254,126 @@ async function payQr(p) {
     check('no runtime errors (gaze)', errors.length === 0, errors);
     await ctx.close();
   }
+  console.log('\n=== 24. 2台体験: 案内文・残高の表示・とりひきりれき・おみせ画面の残高バー・完了画面の「まえ → あと」===');
+  const dispBalance = async p => (await p.textContent('#balanceValue')).trim();
+  const changeText = async p => (await p.textContent('#doneChange')).trim();
+  async function twoPair(opts) {
+    opts = opts || {};
+    const c = await newPage(browser, { realClock: true, fakeCam: true });
+    const shop = await c.ctx.newPage(); await shop.addInitScript(FAKE_CAM);
+    const shopErrors = []; shop.on('pageerror', e => shopErrors.push(String(e)));
+    await c.page.goto(APP); await shop.goto(APP);
+    await setSettings(c.page, async () => { await c.page.click('[data-devices="two"]'); if (opts.level) await c.page.click(`[data-level="${opts.level}"]`); });
+    return { ctx: c.ctx, payer: c.page, shop, errors: c.errors, shopErrors };
+  }
+  async function showBarcodeCode(p, itemNo) { await tap(p, '#goBarcode'); await tap(p, `#bcItemGrid .item-card:nth-child(${itemNo})`); await tap(p, '#bcShowCode'); await waitScreen(p, 'bc-code'); return decodeQr(p, '#payQrArt'); }
+  async function shopReceives(shop, pcode) {
+    await tap(shop, '#goShopMode'); await waitScreen(shop, 'shop-home');
+    await tap(shop, '#shopGoScan'); await shop.waitForFunction(() => window.cashlessTest.state().camera === true, null, { timeout: 8000 });
+    await shop.evaluate(t => window.__cam.show(t), pcode); await waitScreen(shop, 'shop-ask');
+    await tap(shop, '#shopReceive'); await waitScreen(shop, 'shop-received');
+  }
+  {
+    const { ctx, payer, shop, errors, shopErrors } = await twoPair();
+    // A: the line on the payer's code screen (2 devices)
+    const pcode1 = await showBarcodeCode(payer, 2);
+    check('案内A: 2台のコード表示画面に「おかねは『かんりょう』を おすと へるよ」が出る', await payer.isVisible('#bcTwoReduce') && (await payer.textContent('#bcTwoReduce')).trim() === 'おかねは『かんりょう』を おすと へるよ');
+    // B + C: the shop person's screens
+    await tap(shop, '#goShopMode'); await waitScreen(shop, 'shop-home');
+    check('案内B: おみせ役の入口画面に「はらう ひとの iPadは、せっていの『つかいかた』を『2だいで』に してね」が出る', await shop.isVisible('#shopHomeNote') && (await shop.textContent('#shopHomeNote')).trim() === 'はらう ひとの iPadは、せっていの『つかいかた』を『2だいで』に してね');
+    check('C: おみせ役の入口画面で残高バーは出ない・今日の合計は出る', await shop.isHidden('#balanceBar') && await shop.isVisible('#shopTotal') && (await shop.textContent('#shopTotal')) === '0えん');
+    await tap(shop, '#shopGoScan'); await shop.waitForFunction(() => window.cashlessTest.state().camera === true, null, { timeout: 8000 });
+    check('C: おみせ役の読み取り画面でも残高バーは出ない', (await state(shop)).screen === 'shop-scan' && await shop.isHidden('#balanceBar'));
+    await shop.evaluate(t => window.__cam.show(t), pcode1); await waitScreen(shop, 'shop-ask');
+    check('C: うけとる確認画面でも残高バーは出ない', await shop.isHidden('#balanceBar'));
+    await tap(shop, '#shopReceive'); await waitScreen(shop, 'shop-received');
+    check('C: うけとりました画面でも残高バーは出ない', await shop.isHidden('#balanceBar'));
+    // the shop pressing うけとる changes neither balance
+    const ps = await state(payer), ss = await state(shop);
+    check('おみせの「うけとる」の直後: 払う側もおみせ側も残高 1,000 のまま（内部値・表示・りれき 0）', ps.balance === 1000 && ss.balance === 1000 && ps.history === 0 && ss.history === 0 && await dispBalance(payer) === '1,000えん' && await dispBalance(shop) === '1,000えん', { ps: ps.balance, ss: ss.balance });
+    check('おみせの「うけとる」の直後: 払う側はまだ コード表示画面', ps.screen === 'bc-code');
+    // A1
+    await tap(payer, '#bcDoneA1'); await waitScreen(payer, 'done');
+    let s = await state(payer);
+    check('A1: かんりょう → りれき 1 件・内部 860・表示 860えん', s.history === 1 && s.balance === 860 && await dispBalance(payer) === '860えん', s);
+    check('D: A1 の完了画面「1,000えん → 860えん」と「のこり 860えん」', await changeText(payer) === '1,000えん → 860えん' && (await payer.textContent('#doneLeft')) === '860えん');
+    // back on the shop device: the bar returns on home
+    await tap(shop, '#shopNext'); await waitScreen(shop, 'shop-home'); await back(shop, '#scrShopHome'); await waitScreen(shop, 'home');
+    check('C: おみせ役を終えてホームに戻ると残高バーが出る', await shop.isVisible('#balanceBar') && await dispBalance(shop) === '1,000えん');
+    // A2 (second payment)
+    await tap(payer, '#doneHome');
+    const pcode2 = await showBarcodeCode(payer, 1);
+    await shopReceives(shop, pcode2);
+    const rcode = await decodeQr(shop, '#shopReceiptQr');
+    s = await state(payer);
+    check('A2 の前: おみせが うけとった直後も払う側は 860 のまま（りれき 1）', s.balance === 860 && s.history === 1 && await dispBalance(payer) === '860えん');
+    await tap(payer, '#bcScanR'); await waitScreen(payer, 'bc-scanr');
+    await payer.evaluate(t => window.__cam.show(t), rcode); await waitScreen(payer, 'done');
+    s = await state(payer);
+    check('A2: 印を よむ → りれき 2 件・内部 800・表示 800えん', s.history === 2 && s.balance === 800 && await dispBalance(payer) === '800えん', s);
+    check('D: A2 の完了画面「860えん → 800えん」', await changeText(payer) === '860えん → 800えん');
+    check('no runtime errors (24 barcode 2台)', errors.length === 0 && shopErrors.length === 0, { errors, shopErrors });
+    await ctx.close();
+  }
+  {
+    // 1 device: the added line is not shown
+    const { ctx, page } = await newPage(browser);
+    await page.goto(APP);
+    await showBarcodeCode(page, 1);
+    check('案内A: 1台のときは追加の1文を出さない', await page.isHidden('#bcTwoReduce') && await page.isHidden('#bcTwoLead'));
+    await ctx.close();
+  }
+  // 体験2 (2台): each shape; the done screen and the りれき
+  for (const c of [
+    { name: 'ふつう・金額入りQR 320 (ばんごうなし)', level: undefined, code: 'DMCASH1:S:1:320:111111', amt: 320, left: 680, text: '1,000えん → 680えん', otp: false },
+    { name: 'やさしい・金額入りQR 200 (ばんごうなし)', level: 'easy', code: 'DMCASH1:S:4:200:555555', amt: null, left: 800, text: '1,000えん → 800えん', otp: false },
+    { name: 'ふつう・金額なしカード 150 (ばんごうなし)', level: undefined, code: 'DMCASH1:S:2::000000', amt: 150, left: 850, text: '1,000えん → 850えん', otp: false },
+    { name: 'やさしい・金額入りQR 300 (ばんごうが出る境目)', level: 'easy', code: 'DMCASH1:S:4:300:333333', amt: null, left: 700, text: '1,000えん → 700えん', otp: true },
+    { name: 'ふつう・金額入りQR 500 (ばんごうが出る境目)', level: undefined, code: 'DMCASH1:S:3:500:444444', amt: 500, left: 500, text: '1,000えん → 500えん', otp: true },
+    { name: 'ふつう・金額入りQR 520 (ばんごうが出る)', level: undefined, code: 'DMCASH1:S:3:520:666666', amt: 520, left: 480, text: '1,000えん → 480えん', otp: true }
+  ]) {
+    const { ctx, payer, shop, errors, shopErrors } = await twoPair({ level: c.level });
+    await tap(payer, '#goQr'); await waitScreen(payer, 'qr-shop'); await tap(payer, '#qrRead'); await waitScreen(payer, 'qr-cam');
+    await payer.evaluate(t => window.__cam.show(t), c.code);
+    await payer.waitForFunction(() => ['qr-amount', 'qr-confirm'].includes(window.cashlessTest.state().screen), null, { timeout: 8000 });
+    if ((await state(payer)).screen === 'qr-amount') { await typeAmount(payer, c.amt); await tap(payer, '#qrKeypad [data-key="done"]'); }
+    await waitScreen(payer, 'qr-confirm');
+    let s = await state(payer);
+    check('2台 体験2 [' + c.name + '] 確認画面: まだ 1,000（内部・表示・りれき 0）', s.balance === 1000 && s.history === 0 && await dispBalance(payer) === '1,000えん', s);
+    await tap(payer, '#qrPay');
+    if (c.otp) {
+      await waitScreen(payer, 'otp-notice');
+      s = await state(payer);
+      check('2台 体験2 [' + c.name + '] ばんごう画面が出る・入れる前は 1,000 のまま・りれき 0', s.balance === 1000 && s.history === 0 && await dispBalance(payer) === '1,000えん', s);
+      await enterOtp(payer);
+    }
+    await waitScreen(payer, 'done');
+    s = await state(payer);
+    check('2台 体験2 [' + c.name + '] 完了: 内部 ' + c.left + '・表示・りれき 1 件' + (c.otp ? '・ばんごう回数 1' : ''), s.balance === c.left && s.history === 1 && await dispBalance(payer) === c.left.toLocaleString('ja-JP') + 'えん' && (!c.otp || s.otpCount === 1), s);
+    check('D: [' + c.name + '] 完了画面「' + c.text + '」', await changeText(payer) === c.text, await changeText(payer));
+    check('2台 体験2 [' + c.name + '] no runtime errors', errors.length === 0 && shopErrors.length === 0, { errors, shopErrors });
+    await ctx.close();
+  }
+  {
+    // D: transfer (down) and charge (up) on one device
+    const { ctx, page, errors } = await newPage(browser);
+    await page.goto(APP);
+    await openTransferConfirm(page, 1, 100); await tap(page, '#tfSend'); await enterOtp(page); await waitScreen(page, 'done');
+    check('D: そうきん完了「1,000えん → 900えん」と「のこり 900えん」・りれき 1 件', await changeText(page) === '1,000えん → 900えん' && (await page.textContent('#doneLeft')) === '900えん' && (await state(page)).history === 1 && await dispBalance(page) === '900えん');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await chargeConfirm(page, 500); await tap(page, '#chGo'); await waitScreen(page, 'done');
+    check('D: チャージ完了は増える向き「900えん → 1,400えん」・「いまの おかね 1,400えん」', await changeText(page) === '900えん → 1,400えん' && (await page.textContent('#doneLeft')) === '1,400えん' && await dispBalance(page) === '1,400えん');
+    await tap(page, '#doneHome'); await waitScreen(page, 'home');
+    await openStandardPay1(page);
+    check('no runtime errors (24 transfer / charge / pay)', errors.length === 0, errors);
+    await ctx.close();
+  }
+  async function openStandardPay1(p) {
+    await tap(p, '#goBarcode'); await tap(p, '#bcItemGrid .item-card:nth-child(1)'); await tap(p, '#bcShowCode'); await waitScreen(p, 'bc-code');
+    await p.waitForTimeout(500); await p.click('#bcPresent'); await waitScreen(p, 'done');
+    check('D: 1台の支払い完了「1,400えん → 1,340えん」', await changeText(p) === '1,400えん → 1,340えん' && (await p.textContent('#doneLeft')) === '1,340えん');
+  }
+
   {
     const src = fs.readFileSync(path.join(ROOT, 'cashless-app.html'), 'utf8');
     check('Phase 3 text has none of the words not to use (だまされる / あぶない / わるい ひと)', !/だまされ|あぶない|わるい ?ひと|あぶなく|だます/.test(src));
