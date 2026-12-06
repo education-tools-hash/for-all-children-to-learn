@@ -141,7 +141,11 @@ function suite(variant) {
   const released = APPS.filter((a) => a.releaseDate);
   const withManual = released.filter((a) => manual.some((e) => e.app === a.id && e.date === a.releaseDate));
   const withoutManual = released.filter((a) => !withManual.includes(a));
-  ok(P + 'G6 no automatic release line for the ' + withManual.length + ' app(s) whose releaseDate has a manual entry of the same app', withManual.every((a) => !hasAuto(after, a)), J(withManual.filter((a) => hasAuto(after, a)).map((a) => a.id)));
+  // A manual entry may itself carry the same wording as the automatic line (e.g.「…」を公開しました), so "no automatic line"
+  // is checked by COUNT: the lines with that wording on the releaseDate must be exactly the manual entries' own.
+  const autoCount = (items, a) => items.filter((i) => i.date === a.releaseDate && autoTexts(a).includes(i.text)).length;
+  const manualSameWording = (a) => manual.filter((e) => e.app === a.id && e.date === a.releaseDate && autoTexts(a).includes(e.text)).length;
+  ok(P + 'G6 no automatic release line for the ' + withManual.length + ' app(s) whose releaseDate has a manual entry of the same app', withManual.every((a) => autoCount(after, a) === manualSameWording(a)), J(withManual.filter((a) => autoCount(after, a) !== manualSameWording(a)).map((a) => a.id)));
   ok(P + 'G6 the automatic release line is kept for the other ' + withoutManual.length + ' app(s) with a releaseDate', withoutManual.every((a) => hasAuto(after, a)), J(withoutManual.filter((a) => !hasAuto(after, a)).map((a) => a.id)));
   if (withoutManual.length) {
     const t = withoutManual[0];
