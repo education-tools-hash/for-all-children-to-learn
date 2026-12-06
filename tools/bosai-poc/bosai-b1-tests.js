@@ -193,7 +193,7 @@ async function sceneModel(page) {
   const badge = await page.evaluate(() => document.getElementById('master-pct-label').textContent);
   const nb = await page.evaluate(() => BADGES.length);
   ok(new RegExp('^バッジ：' + nb + 'こ中 \\d+こ$').test(badge), 'バッジは「バッジ：○こ中 ○こ」', badge);
-  ok(/バッジは、たいけんとクイズを すすめると もらえるよ/.test(await page.evaluate(() => document.getElementById('panel-simulate').innerText)), 'バッジの定義の一文がある');
+  ok(/バッジは、たいけんやクイズ、チェックを すすめると もらえるよ/.test(await page.evaluate(() => document.getElementById('panel-simulate').innerText)), 'バッジの定義の一文がある(たいけん・クイズ・チェック)');
   // 記録の表示(きろく・印刷)にも％が無い。古い形の記録も読める
   await page.evaluate(() => {
     const old = [{ id: 1, kind: 'taiken', name: 'テスト', simType: 'quake', correct: 3, total: 5, score: 60, dateStr: '2026/01/01 10:00', timestamp: '2026-01-01T01:00:00.000Z',
@@ -214,6 +214,7 @@ async function sceneModel(page) {
   const detail = fs.readFileSync(DETAIL, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
   ok(!PCT.test(detail), '詳細ページ(生成物)に％が無い');
   ok(/全26場面/.test(detail) && /16問/.test(detail) && /16項目/.test(detail), '詳細ページの件数は実数と一致(26場面・16問・16項目)');
+  ok(/バッジは、たいけんやクイズ、チェックを すすめると もらえる/.test(detail), '詳細ページのバッジの説明は画面の定義文と同じ');
   const clItems = await page.evaluate(() => clData.reduce((s, c) => s + c.items.length, 0));
   ok(clItems === 16, 'チェック項目の実数は16', String(clItems));
   ok(new RegExp('がっこう' + expectCount.school + '・いえ' + expectCount.home + '・そと' + expectCount.out).test(detail), '詳細ページの場所別の件数は分布と一致');
