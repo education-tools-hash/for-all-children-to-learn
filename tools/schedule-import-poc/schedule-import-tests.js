@@ -80,6 +80,14 @@ const mk = (o) => Object.assign({ id: 1.5, uuid: 'u1', label: 'あ', yomi: 'い'
   const mkN = (n) => ({ items: Array.from({ length: n }, (_, i) => mk({ id: i + 1 })) });
   check('200 ok', sanitize(mkN(200)).ok === true);
   check('201 -> false', sanitize(mkN(201)).ok === false);
+  check('201 default (undefined) -> false', sanitize(mkN(201), undefined).ok === false);
+  const inf = sanitize(mkN(201), Infinity);
+  check('201 with Infinity -> ok, count kept', inf.ok === true && inf.items.length === 201);
+  check('1000 with Infinity -> ok', sanitize(mkN(1000), Infinity).items.length === 1000);
+  check('201 with explicit 200 -> false', sanitize(mkN(201), 200).ok === false);
+  const bad = mkN(201); bad.items[5] = 'x';
+  check('Infinity still rejects non-object item', sanitize(bad, Infinity).ok === false);
+  check('Infinity still rejects non-array items', sanitize({ items: {} }, Infinity).ok === false);
 }
 // 6. 切り詰め
 {
