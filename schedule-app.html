@@ -935,7 +935,7 @@ body{font-family:'Hiragino Maru Gothic Pro','ヒラギノ丸ゴ Pro','BIZ UDPGot
     <span class="save-status saved" id="save-status">このデバイスに自動保存済み</span>
     <span class="privacy-badge">🔒 外部送信なし・このデバイスのみ</span>
     <button class="btn btn-sky btn-sm" onclick="exportJSON()">📤 書き出し</button>
-    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('import-file').click()">📥 読み込み</button>
+    <button class="btn btn-ghost btn-sm" id="import-open-btn" onclick="document.getElementById('import-file').click()">📥 読み込み</button>
     <button class="btn btn-ghost btn-sm" onclick="showPrintModal()">🖨️ 印刷</button>
     <button class="btn btn-ghost btn-sm btn-44" id="restore-toggle-btn" aria-expanded="false" aria-controls="restore-panel" onclick="toggleRestorePanel()">🔄 バックアップから復元</button>
     <input type="file" id="import-file" accept=".json" style="display:none" onchange="importJSON(event)">
@@ -1210,6 +1210,24 @@ body{font-family:'Hiragino Maru Gothic Pro','ヒラギノ丸ゴ Pro','BIZ UDPGot
   <div><button class="scan-touch-btn" id="scan-touch-btn" onclick="scanAction()">タップ・スイッチ</button></div>
 </div>
 
+<!-- IMPORT CONFIRM MODAL (SCHEDULE-IMPORT-SAFETY-1) -->
+<div id="import-modal" class="overlay" style="display:none" onclick="bgClose(event,'import-modal')" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-title" id="import-modal-title" tabindex="-1">📥 このスケジュールを よみこみますか？</div>
+    <p style="font-size:0.9rem;margin-bottom:6px;">なまえ：<b id="import-modal-name"></b></p>
+    <p style="font-size:0.85rem;color:var(--text2);margin-bottom:6px;">こうもくの かず：<span id="import-modal-count"></span></p>
+    <ul id="import-modal-list" style="font-size:0.85rem;margin:0 0 6px 18px;"></ul>
+    <p style="font-size:0.85rem;color:var(--text2);margin-bottom:6px;">しゃしんの ある こうもく：<span id="import-modal-photos"></span></p>
+    <p id="import-modal-warn-img" style="display:none;font-size:0.85rem;color:#B45309;font-weight:700;margin-bottom:6px;"></p>
+    <p id="import-modal-warn-trunc" style="display:none;font-size:0.85rem;color:#B45309;font-weight:700;margin-bottom:6px;">長い文字は短くして読み込みます</p>
+    <p style="font-size:0.85rem;font-weight:700;margin-bottom:6px;">現在の予定は、読み込んだ内容に置き換わります</p>
+    <div class="modal-acts">
+      <button class="btn btn-ghost btn-44" id="import-modal-cancel-btn" onclick="closeImportModal()">やめる</button>
+      <button class="btn btn-sky btn-44" id="import-modal-apply-btn" onclick="applyImport()">読み込む</button>
+    </div>
+  </div>
+</div>
+
 <!-- NEW MODAL -->
 <div id="new-modal" class="overlay" style="display:none" onclick="bgClose(event,'new-modal')" role="dialog" aria-modal="true" aria-labelledby="new-modal-title">
   <div class="modal" onclick="event.stopPropagation()">
@@ -1456,6 +1474,9 @@ function restoreFromSnapshot(genKey){
         const snap=getSnapshot.result;
         const v=validateSnapshot(snap);
         if(!v.ok){ try{tx.abort();}catch(e){} done({ok:false,reason:v.reason}); return; }
+        // SCHEDULE-IMPORT-SAFETY-1: 書き込み前に項目検証を通す。通らなければ何も書かずに中止する
+        // (current/gen1/gen2を変更しない)。検証は関門としてのみ使い、書き込む内容は変えない。
+        if(!sanitizeSchedulePayload(snap.data).ok){ try{tx.abort();}catch(e){} done({ok:false,reason:'items-unsafe'}); return; }
         const getCurrent=store.get('state');
         getCurrent.onsuccess=()=>{
           const currentState=getCurrent.result; // 復元直前のcurrent(退避対象)
@@ -1580,6 +1601,63 @@ async function loadLocalCurrent(){
 }
 
 function genId(){return Math.random().toString(36).slice(2,10)+Date.now().toString(36);}
+
+// ===== 取り込みデータの検証 (SCHEDULE-IMPORT-SAFETY-1) =====
+// ファイル・保存済み・バックアップから来た予定を、型・長さ・項目で絞り込み、許可した項目だけを
+// 新しいオブジェクトへ移す。元のオブジェクトは書き換えない純粋な関数。
+// 戻り値: {ok:false} または {ok:true,name,items,checks,droppedImages,truncated}
+const SCHEDULE_IMPORT_MAX_ITEMS=200;
+const SCHEDULE_IMPORT_MAX_IMG_CHARS=1000000;
+const SCHEDULE_IMPORT_IMG_RE=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+const SCHEDULE_IMPORT_ID_RE=/^[A-Za-z0-9_.-]{1,64}$/;
+function sanitizeSchedulePayload(payload){
+  const isObj=function(v){return !!v&&typeof v==='object'&&!Array.isArray(v);};
+  if(!isObj(payload)||!Array.isArray(payload.items)) return {ok:false};
+  if(payload.items.length>SCHEDULE_IMPORT_MAX_ITEMS) return {ok:false};
+  let truncated=false, droppedImages=0;
+  const clip=function(v,max){
+    if(typeof v!=='string') return '';
+    const a=Array.from(v);
+    if(a.length>max){ truncated=true; return a.slice(0,max).join(''); }
+    return v;
+  };
+  let name='よみこみデータ';
+  if(typeof payload.name==='string'){
+    const t=clip(payload.name.trim(),200).trim();
+    if(t) name=t;
+  }
+  const items=[], seen=new Set();
+  for(const raw of payload.items){
+    if(!isObj(raw)) return {ok:false};
+    const it={};
+    let id=raw.id;
+    const idOk=(typeof id==='number'&&isFinite(id))||(typeof id==='string'&&SCHEDULE_IMPORT_ID_RE.test(id));
+    if(!idOk||seen.has(String(id))||id==='__proto__'||id==='constructor'||id==='prototype'){
+      do{ id=genId(); }while(seen.has(String(id)));
+    }
+    seen.add(String(id));
+    it.id=id;
+    if(typeof raw.uuid==='string'&&raw.uuid.length<=64) it.uuid=raw.uuid;
+    it.label=clip(raw.label,500);
+    it.yomi=clip(raw.yomi,500);
+    it.time=clip(raw.time,100);
+    it.place=clip(raw.place,500);
+    it.note=clip(raw.note,5000);
+    const im=raw.img;
+    if(im===''||im===undefined||im===null){ it.img=''; }
+    else if(typeof im==='string'&&im.length<=SCHEDULE_IMPORT_MAX_IMG_CHARS&&SCHEDULE_IMPORT_IMG_RE.test(im)){ it.img=im; }
+    else { it.img=''; droppedImages++; }
+    items.push(it);
+  }
+  const checks={};
+  if(isObj(payload.checks)){
+    for(const it of items){
+      const k=String(it.id);
+      if(Object.prototype.hasOwnProperty.call(payload.checks,k)&&payload.checks[k]===true) checks[k]=true;
+    }
+  }
+  return {ok:true,name,items,checks,droppedImages,truncated};
+}
 
 // ===== PREFS =====
 async function loadPrefs(){
@@ -2331,10 +2409,13 @@ async function loadSaved(id){
   const all=await dbGetAll('schedules');
   const s=all.find(x=>x.id===id);
   if(!s)return;
-  items=JSON.parse(JSON.stringify(s.items||[]));
-  checks={};scheduleId=s.id;scheduleName=s.name;
-  document.getElementById('schedule-name').value=s.name;
-  document.getElementById('hdr-title').textContent=s.name;
+  // SCHEDULE-IMPORT-SAFETY-1: 保存済みも項目検証を通してから使う(自分の端末のデータなので確認画面は出さない)
+  const v=sanitizeSchedulePayload({name:s.name,items:s.items||[],checks:{}});
+  if(!v.ok){ showToast('⚠️ このほぞんは よみこめませんでした'); return; }
+  items=v.items;
+  checks={};scheduleId=s.id;scheduleName=v.name;
+  document.getElementById('schedule-name').value=v.name;
+  document.getElementById('hdr-title').textContent=v.name;
   saveLocal();renderEditor();renderViewer();switchTab('editor');showToast('📂 よみこみました');
 }
 function exportSavedItem(s){
@@ -2347,6 +2428,50 @@ function exportSavedItem(s){
 async function deleteSaved(id){
   if(!confirm('このほぞんをけしますか？'))return;
   await dbDel('schedules',id);renderSaved();showToast('🗑 けしました');
+}
+
+// ===== 取り込み確認画面 (SCHEDULE-IMPORT-SAFETY-1) =====
+// new-modalと同じ作法: 開いたときは「やめる」へフォーカス、Escape/背景タップはやめる、
+// 閉じたときは開く前の要素(なければ読み込みボタン)へフォーカスを戻す。
+// 「読み込む」を押したときだけ状態を変える。文字はすべてtextContentで出す。
+let importPending=null, importModalOpener=null;
+function openImportModal(v){
+  importPending=v;
+  importModalOpener=document.activeElement;
+  document.getElementById('import-modal-name').textContent=v.name;
+  document.getElementById('import-modal-count').textContent=v.items.length+'こ';
+  const ul=document.getElementById('import-modal-list');
+  ul.textContent='';
+  v.items.slice(0,5).forEach(function(it){
+    const li=document.createElement('li');li.textContent=it.label||'（なまえなし）';ul.appendChild(li);
+  });
+  if(v.items.length>5){const li=document.createElement('li');li.textContent='…ほか '+(v.items.length-5)+'こ';ul.appendChild(li);}
+  document.getElementById('import-modal-photos').textContent=v.items.filter(function(it){return it.img;}).length+'こ';
+  const wi=document.getElementById('import-modal-warn-img');
+  if(v.droppedImages>0){wi.textContent='読み込めない写真が'+v.droppedImages+'件ありました。写真なしで読み込みます';wi.style.display='block';}
+  else{wi.textContent='';wi.style.display='none';}
+  document.getElementById('import-modal-warn-trunc').style.display=v.truncated?'block':'none';
+  document.getElementById('import-modal').style.display='flex';
+  document.getElementById('import-modal-cancel-btn').focus();
+}
+function closeImportModal(){
+  importPending=null;
+  document.getElementById('import-modal').style.display='none';
+  const fb=document.getElementById('import-open-btn');
+  const target=(importModalOpener&&importModalOpener.isConnected&&!importModalOpener.disabled&&importModalOpener!==document.body)?importModalOpener:fb;
+  if(target&&target.isConnected) target.focus();
+  importModalOpener=null;
+}
+function applyImport(){
+  const v=importPending;
+  if(!v) return;
+  items=v.items;checks=v.checks;
+  scheduleName=v.name;scheduleId=genId();
+  document.getElementById('schedule-name').value=v.name;
+  document.getElementById('hdr-title').textContent=v.name;
+  saveLocal();renderEditor();renderViewer();
+  closeImportModal();
+  showToast('📥 よみこみました：'+v.name);
 }
 
 // ===== NEW / EXPORT / IMPORT =====
@@ -2400,14 +2525,10 @@ function importJSON(e){
         showToast('⚠️ 新しい形式のファイルです。アプリを更新してから読み込んでください');
         return;
       }
-      if(!payload||!payload.items)throw new Error();
-      items=payload.items;checks=payload.checks||{};
-      const name=payload.name||'よみこみデータ';
-      scheduleName=name;scheduleId=genId();
-      document.getElementById('schedule-name').value=name;
-      document.getElementById('hdr-title').textContent=name;
-      saveLocal();renderEditor();renderViewer();
-      showToast('📥 よみこみました：'+name);
+      // SCHEDULE-IMPORT-SAFETY-1: 項目ごとに検証し、すぐには適用せず確認画面を出す。
+      const v=sanitizeSchedulePayload(payload);
+      if(!v.ok){ showToast('⚠️ このファイルは よみこめませんでした'); return; }
+      openImportModal(v);
     }catch(err){showToast('⚠️ よみこみに失敗しました');}
   };
   reader.readAsText(file);e.target.value='';
@@ -2666,12 +2787,13 @@ function bgClose(e,id){
   if(id==='print-modal'){closePrintModal();}
   else if(id==='new-modal'){closeNewModal();}
   else if(id==='img-modal'){closeImgModal();}
+  else if(id==='import-modal'){closeImportModal();}
   else{document.getElementById(id).style.display='none';}
 }
 // new-modal・print-modal・img-modal共通：表示中の対象モーダルを1件だけ返す。
 // 3モーダルは互いに排他的に開かれる想定だが、念のため配列の先頭から見つかった1件のみを対象とする。
 function activeScheduleModal(){
-  return ['new-modal','print-modal','img-modal'].map(function(id){return document.getElementById(id);}).find(function(m){return m.style.display==='flex';});
+  return ['new-modal','print-modal','img-modal','import-modal'].map(function(id){return document.getElementById(id);}).find(function(m){return m.style.display==='flex';});
 }
 // new-modal・print-modal・img-modal共通：Focus Trap（Tab/Shift+Tabともモーダル外へ出さない）。
 // img-modalの絵文字グリッドのような動的要素にも追随できるよう、keydownのたびにDOMから候補を再取得する。
@@ -2720,6 +2842,7 @@ document.addEventListener('keydown',function(e){
   if(modal.id==='print-modal'){closePrintModal();}
   else if(modal.id==='new-modal'){closeNewModal();}
   else if(modal.id==='img-modal'){closeImgModal();}
+  else if(modal.id==='import-modal'){closeImportModal();}
   else{modal.style.display='none';}
 });
 function showToast(msg){
