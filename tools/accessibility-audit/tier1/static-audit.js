@@ -1,11 +1,12 @@
-// WCAG-JIS-AUDIT-1-TIER1: Tier1 12アプリの静的構造監査(Structure + Modal/Focus Trapパターン)。
+// WCAG-JIS-AUDIT-1-TIER1: Tier1 のアプリ(下の TIER1 の件数ぶん)の静的構造監査(Structure + Modal/Focus Trapパターン)。
 // Read-only。Productionファイルは一切変更しない。
 const fs = require('fs');
 const path = require('path');
 const { findDuplicateIds } = require('../../daqs/duplicate-id-detector.js');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
-const TIER1 = ['register-app','matching-app','time-timer','mogura-tataki','okane-app','scratch-app','nazorin-print','schedule-app','janken-app','tokei-app','tyushi','gaze-keyboard'];
+const TIER1 = ['register-app','matching-app','time-timer','mogura-tataki','okane-app','scratch-app','nazorin-print','schedule-app','janken-app','tokei-app','tyushi','gaze-keyboard','sawatte-hirogaru-app'];
+// DAQS Phase 1: sawatte-hirogaru-app を追加(教材追加に tier の一覧が追従していなかったため。モーダル数5で、既存 Tier1 と同じ水準)。
 
 function nearby(html, a, b, window) {
   // aとbの出現位置が指定文字数以内で近接するペアが存在するか

@@ -4,8 +4,8 @@ Phase ACCESSIBILITY-AUDIT-PREP-1で作成。WCAG/JIS Accessibility Audit本体�
 
 ## 構成
 
-- `build-inventory.js` — `apps-data.json`/`generate.js`/`service-worker.js`/各アプリHTMLから35アプリの監査対象Inventoryを機械的に再構築するNode script(read-only)。
-- `app-inventory.json` — 上記の生成結果(`donomana-wcag-jis-audit-plan-v1_0.md` §1の元データ)。
+- `build-inventory.js` — `apps-data.json`/`generate.js`/`service-worker.js`/各アプリHTMLから全アプリ(apps-data.json の件数ぶん)の監査対象Inventoryを機械的に再構築するNode script(read-only)。
+- `app-inventory.json` — 上記の生成結果(`donomana-wcag-jis-audit-plan-v1_0.md` §1の元データ)。**注意: 現在のファイルは、WCAG/JIS 監査当時の 35 アプリ分の記録(古い)。** 教材は増えているため、現在の件数は `apps-data.json` から数えること。最新の状態が必要なときは、下の再生成コマンドで作り直す(その場合、監査計画書の当時の記録とは別物になる)。
 
 ## Inventoryの再生成
 

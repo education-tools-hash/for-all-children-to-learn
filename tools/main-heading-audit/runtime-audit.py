@@ -27,7 +27,7 @@
 # Usage:
 #   python -m http.server <port> --bind 127.0.0.1 --directory <repo-root>
 #   python tools/main-heading-audit/runtime-audit.py --port <port> [--out FILE] [apps...]
-#   (no app args = audit all 35 apps from apps-data.json)
+#   (no app args = audit all apps in apps-data.json)
 import json
 import sys
 from playwright.sync_api import sync_playwright

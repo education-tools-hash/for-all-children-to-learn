@@ -1,11 +1,12 @@
-// WCAG-JIS-AUDIT-1-TIER2: Tier2 17アプリの静的構造監査(Structure + Modal/Focus Trapパターン)。
+// WCAG-JIS-AUDIT-1-TIER2: Tier2 のアプリ(下の TIER2 の件数ぶん)の静的構造監査(Structure + Modal/Focus Trapパターン)。
 // Read-only。Productionファイルは一切変更しない。
 const fs = require('fs');
 const path = require('path');
 const { findDuplicateIds } = require('../../daqs/duplicate-id-detector.js');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
-const TIER2 = ['hiragana-learn','katakana-app','shiritori2','bosai-app','cup_game','ongaku-app','kimochi-board','drawing-app','directions-app','suji-manabou','kyou-no-kiroku','kurabeyou-app','katachi-awase-app','miru-hirogaru-app','mitsukete-touch-app','junban-miyou-app','dotchiga-ii-app'];
+const TIER2 = ['hiragana-learn','katakana-app','shiritori2','bosai-app','cup_game','ongaku-app','kimochi-board','drawing-app','directions-app','suji-manabou','kyou-no-kiroku','kurabeyou-app','katachi-awase-app','miru-hirogaru-app','mitsukete-touch-app','junban-miyou-app','dotchiga-ii-app','cashless-app','ringo-potton-app','sakana-tsuri'];
+// DAQS Phase 1: cashless-app / ringo-potton-app / sakana-tsuri を追加(教材追加に tier の一覧が追従していなかったため。モーダル数1、記録機能ありで、既存 Tier2 の同種の教材と同じ水準)。
 
 function nearby(html, a, b, window) {
   const posA = [...html.matchAll(new RegExp(a, 'g'))].map(m => m.index);

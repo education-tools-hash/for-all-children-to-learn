@@ -13,6 +13,16 @@ Then: python tools/sakana-tsuri-poc/sakana-tsuri-learning-record-integration-tes
 import json
 from playwright.sync_api import sync_playwright
 
+
+def _pw_exe():
+    # ブラウザの場所: 環境変数 PW_CHROMIUM_PATH > Cloud 環境の既定パス(存在する場合のみ) > None(Playwright の既定ブラウザ)
+    import os as _os
+    p = _os.environ.get("PW_CHROMIUM_PATH")
+    if p:
+        return p
+    d = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
+    return d if _os.path.exists(d) else None
+
 FISHING_URL = "http://127.0.0.1:8941/sakana-tsuri.html"
 RECORDS_URL = "http://127.0.0.1:8941/learning-records.html"
 
@@ -31,7 +41,7 @@ def check(label, ok, detail=None):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path="/opt/pw-browsers/chromium-1194/chrome-linux/chrome")
+    browser = p.chromium.launch(executable_path=_pw_exe())
 
     # ================= 1. Play a full trial for real, confirm exactly 1 record, no double-save =================
     context = browser.new_context(viewport={"width": 900, "height": 900})

@@ -1,5 +1,5 @@
 # Real-browser regression test (AUDIT-35-FIX-2): confirms theme-color
-# duplicate resolution across all 35 apps - exactly one <meta name="theme-color">
+# duplicate resolution across all apps in apps-data.json - exactly one <meta name="theme-color">
 # per app, the hand-authored value preserved for the 3 previously-affected
 # apps, the generator default preserved for the rest, page loads with 0
 # console errors, and representative responsive checks show no layout

@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const BASE = 'http://127.0.0.1:8949';
 const ROOT = path.resolve(__dirname, '..', '..');
-const EXE = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const EXE = process.env.PW_CHROMIUM_PATH || (require('fs').existsSync('/opt/pw-browsers/chromium-1194/chrome-linux/chrome') ? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' : undefined); // PW_CHROMIUM_PATH > Cloud の既定パス(存在する場合のみ) > Playwright の既定ブラウザ
 const KNOWN_ENV_NOISE = [/ERR_CERT_AUTHORITY_INVALID/, /ERR_TUNNEL_CONNECTION_FAILED/, /ERR_FILE_NOT_FOUND/];
 const isEnvNoise = (t) => KNOWN_ENV_NOISE.some((re) => re.test(t));
 
@@ -79,7 +79,7 @@ const PREVIOUSLY_MISSING_7 = [
     await page.goto(`${BASE}/wizard.html`, { waitUntil: 'load', timeout: 15000 });
     await page.waitForTimeout(300);
     const loaded = await page.evaluate(() => Array.isArray(window.ALL_APPS) && window.ALL_APPS.length);
-    check('wizard.html: apps-data.json loaded into ALL_APPS', loaded === 36, loaded);
+    check('wizard.html: apps-data.json loaded into ALL_APPS', loaded === APPS.length, `${loaded} (expected ${APPS.length} = apps-data.json)`);
     check('wizard.html: no console.error on load', bucket.consoleErrors.length === 0, bucket.consoleErrors);
     check('wizard.html: no pageerror on load', bucket.pageErrors.length === 0, bucket.pageErrors);
     await context.close();
@@ -132,7 +132,7 @@ const PREVIOUSLY_MISSING_7 = [
     const { context, page, bucket } = await freshPage(browser);
     await answerAll(page, 'any', '学習アプリ', 'none');
     const names = await resultAppNames(page);
-    check('Q1=any: all 36 apps included regardless of input array', names.length === 36, names.length);
+    check('Q1=any: all apps (apps-data.json count) included regardless of input array', names.length === APPS.length, `${names.length} (expected ${APPS.length} = apps-data.json)`);
     check('Q1=any: no console.error', bucket.consoleErrors.length === 0, bucket.consoleErrors);
     await context.close();
   }
@@ -253,7 +253,8 @@ const PREVIOUSLY_MISSING_7 = [
     await page.click(`button[onclick*="answer(this, 2, '学習アプリ')"]`);
     await page.waitForTimeout(100);
     const q3radios = await page.locator('#q3 [role="radio"]').count();
-    check('Q3 has exactly 5 role=radio options', q3radios === 5, q3radios);
+    const NEED_VALUES = new Set(APPS.flatMap((a) => a.need || []));
+    check('Q3 has one role=radio option per distinct apps-data.json need value', q3radios === NEED_VALUES.size, `${q3radios} (expected ${NEED_VALUES.size} = distinct need values in apps-data.json)`);
     await page.click(`button[onclick*="answer(this, 3, 'life_social')"]`);
     await page.waitForTimeout(100);
     const checkedCount = await page.locator('#q3 [role="radio"][aria-checked="true"]').count();

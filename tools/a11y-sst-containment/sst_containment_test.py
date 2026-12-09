@@ -25,6 +25,16 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+
+def _pw_exe():
+    # ブラウザの場所: 環境変数 PW_CHROMIUM_PATH > Cloud 環境の既定パス(存在する場合のみ) > None(Playwright の既定ブラウザ)
+    import os as _os
+    p = _os.environ.get("PW_CHROMIUM_PATH")
+    if p:
+        return p
+    d = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
+    return d if _os.path.exists(d) else None
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APP_FILE = REPO_ROOT / "sst-app.html"
 BASE = "http://127.0.0.1:8937/sst-app.html"
@@ -101,7 +111,7 @@ def run_static_checks():
 def run_browser_checks():
     with sync_playwright() as p:
         browser = p.chromium.launch(
-            executable_path="/opt/pw-browsers/chromium-1194/chrome-linux/chrome", headless=True
+            executable_path=_pw_exe(), headless=True
         )
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []

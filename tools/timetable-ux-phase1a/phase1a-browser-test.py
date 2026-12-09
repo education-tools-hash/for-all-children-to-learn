@@ -25,7 +25,7 @@ LEVEL_LABELS = {
 
 def launch(p):
     # Cloud 環境では事前導入の Chromium を使う(playwright install は実行しない)。無ければ既定の Chromium。
-    exe = "/opt/pw-browsers/chromium"
+    exe = os.environ.get("PW_CHROMIUM_PATH") or "/opt/pw-browsers/chromium"  # PW_CHROMIUM_PATH > Cloud の既定パス > 既定ブラウザ
     if os.path.exists(exe):
         return p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     return p.chromium.launch()

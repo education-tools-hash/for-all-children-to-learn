@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-10-12T04:53:22Z",
-  "baselineCommit": "469f511a0271c153abbad79ac78a918914a8e805",
-  "createdBy": "DAQS-PHASE-3B-BASELINE-DIFF-IMPLEMENTATION-1 (user-approved initial registration, 5 items re-verified fresh against baselineCommit before registration)",
+  "createdAt": "2026-12-09T08:20:43Z",
+  "baselineCommit": "731a92fb118df6c9dea57fe3fbe7c934722793de",
+  "createdBy": "DAQS-PHASE-1 (user-approved design). 台帳の整理: 解消済み5件を外し、レジの既知1件を登録。appsAtBaseline と tierCoverageAtBaseline は 731a92f 時点の apps-data.json と、tier 監査の実行結果から導いた。",
   "appsAtBaseline": [
     "bosai-app",
+    "cashless-app",
     "cup_game",
     "directions-app",
     "dotchiga-ii-app",
@@ -19,6 +20,7 @@
     "kurabeyou-app",
     "kyou-no-kiroku",
     "matching-app",
+    "minna-de-kakeru-niji",
     "miru-hirogaru-app",
     "mitsukete-touch-app",
     "mogura-tataki",
@@ -27,6 +29,7 @@
     "okane-app",
     "ongaku-app",
     "register-app",
+    "ringo-potton-app",
     "sakana-tsuri",
     "sawatte-hirogaru-app",
     "schedule-app",
@@ -51,6 +54,7 @@
       "nazorin-print",
       "okane-app",
       "register-app",
+      "sawatte-hirogaru-app",
       "schedule-app",
       "scratch-app",
       "time-timer",
@@ -59,6 +63,7 @@
     ],
     "tier2": [
       "bosai-app",
+      "cashless-app",
       "cup_game",
       "directions-app",
       "dotchiga-ii-app",
@@ -73,6 +78,8 @@
       "miru-hirogaru-app",
       "mitsukete-touch-app",
       "ongaku-app",
+      "ringo-potton-app",
+      "sakana-tsuri",
       "shiritori2",
       "suji-manabou"
     ],
@@ -85,41 +92,60 @@
       "yomikaki-app"
     ]
   },
-  "knownFindings": [
+  "excludedFromTierCoverage": [
+    {
+      "app": "minna-de-kakeru-niji",
+      "appTitle": "みんなでかける虹",
+      "reason": "外部公開(apps-data.json の externalUrl)のため、このリポジトリに本体 HTML が無く、静的監査の対象外。"
+    }
+  ],
+  "removedAtPhase1": [
     {
       "id": "duplicate-id:bosai-app:bag-max",
-      "category": "duplicate-id",
       "app": "bosai-app",
-      "detail": "bag-max",
-      "detectedBy": ["audit35-1", "tier2"]
+      "appTitle": "ぼうさいたんけんたい",
+      "reason": "静的な要素を JavaScript が同じ id の要素に置き換える形で、2つが同時に存在することはない(検出ロジック上は静的 HTML に2回出るが、実際の画面では重複しない)。現行の監査で検出されなくなった。"
     },
     {
       "id": "duplicate-id:sugoroku-app:sce-prev-ic",
-      "category": "duplicate-id",
       "app": "sugoroku-app",
-      "detail": "sce-prev-ic",
-      "detectedBy": ["audit35-1", "tier3"]
+      "appTitle": "すごろく",
+      "reason": "静的な要素を JavaScript が同じ id の要素に置き換える形で、2つが同時に存在することはない。現行の監査で検出されなくなった。"
     },
     {
       "id": "main-missing:sawatte-hirogaru-app",
-      "category": "main-missing",
       "app": "sawatte-hirogaru-app",
-      "detail": null,
-      "detectedBy": ["main-heading-audit"]
+      "appTitle": "さわってひろがる",
+      "reason": "現行の main に <main> が存在する(承認済みの確認)。現行の監査で検出されなくなった。"
     },
     {
       "id": "main-missing:sakana-tsuri",
-      "category": "main-missing",
       "app": "sakana-tsuri",
-      "detail": null,
-      "detectedBy": ["main-heading-audit"]
+      "appTitle": "さかなつり",
+      "reason": "現行の main に <main> が存在する(承認済みの確認)。現行の監査で検出されなくなった。"
     },
     {
       "id": "h1-excess:sawatte-hirogaru-app",
-      "category": "h1-excess",
       "app": "sawatte-hirogaru-app",
-      "detail": null,
-      "detectedBy": ["main-heading-audit"]
+      "appTitle": "さわってひろがる",
+      "reason": "現行の監査で検出されなくなった(h1 は1つ)。"
+    }
+  ],
+  "knownFindings": [
+    {
+      "id": "switch-scan-leak:register-app:product-modal",
+      "category": "switch-scan-leak",
+      "app": "register-app",
+      "appTitle": "はんばいかい レジ",
+      "detail": "product-modal",
+      "detectedBy": [
+        "register-realbrowser"
+      ],
+      "firstSeen": "2026-10-19",
+      "reason": "レジの実ブラウザ検査(tools/register-app-poc/register-app-realbrowser-test.py)が、自ら「既知の課題/EXPECTED FAIL」と明記している構造上の課題。商品モーダルを開いても背景が inert にならず、スイッチスキャンの候補が背景へ漏れる可能性がある。現行 main と、レジが最後に変わる前の commit(23dce63)で、同じ1件・同じ件数(PASS 283 / FAIL 1)で、近年の変更とは無関係。",
+      "reviewBy": "Blue2 の納品時(2026-12-08 に学校購入が決定、納品待ち)",
+      "childParticipationImpact": "未判断。スイッチスキャンで操作する子どもが、商品モーダルの中から背景へ移ってしまう可能性がある。実機(Blue2・iPad)での確認と、教育的な判断が必要。",
+      "note": "この指摘は静的監査の結果には現れない(実ブラウザ検査の結果)。diff-check は、実ブラウザ検査を実行しないため、毎回「既知(未確認)」として出る。"
     }
   ]
 }

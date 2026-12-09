@@ -1,4 +1,4 @@
-// Static structural audit (AUDIT-35-FIX-3A): for all 35 apps, extract <main>
+// Static structural audit (AUDIT-35-FIX-3A): for all apps in apps-data.json, extract <main>
 // count, role="main" count, heading (h1-h3) counts/sequence/text, and basic
 // chrome markers (header/footer tags). Read-only, does not modify any file.
 const fs = require('fs');

@@ -1,4 +1,4 @@
-// Phase ACCESSIBILITY-AUDIT-PREP-1: 35アプリの監査対象Inventoryを
+// Phase ACCESSIBILITY-AUDIT-PREP-1: 全アプリ(apps-data.json の件数ぶん)の監査対象Inventoryを
 // apps-data.json / generate.js / service-worker.js / 各アプリHTMLから機械的に再構築する。
 // Read-only。Productionファイルは一切変更しない。
 // 実行: node tools/accessibility-audit/build-inventory.js > tools/accessibility-audit/app-inventory.json
@@ -27,7 +27,7 @@ for (const app of apps) {
   let html = '';
   try { html = fs.readFileSync(path.join(ROOT, fname), 'utf8'); } catch (e) {}
   const input = app.input || [];
-  // modalCount: role="dialog"の出現数。共通A11yパネル(donomanaA11yPanel、全35アプリに注入)を
+  // modalCount: role="dialog"の出現数。共通A11yパネル(donomanaA11yPanel、全アプリに注入)を
   // 含むため、アプリ固有のモーダル数は基本的に (modalCount - 1)。
   const modalCount = (html.match(/role="dialog"/g) || []).length;
   rows.push({

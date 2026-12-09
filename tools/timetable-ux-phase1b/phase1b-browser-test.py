@@ -24,7 +24,7 @@ def record(name, ok, detail=""):
     print(("PASS" if ok else "FAIL") + " - " + name + ((" :: " + str(detail)) if detail else ""))
 
 def launch(p):
-    exe = "/opt/pw-browsers/chromium"
+    exe = os.environ.get("PW_CHROMIUM_PATH") or "/opt/pw-browsers/chromium"  # PW_CHROMIUM_PATH > Cloud の既定パス > 既定ブラウザ
     if os.path.exists(exe):
         return p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     return p.chromium.launch()

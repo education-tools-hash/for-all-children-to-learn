@@ -1,4 +1,4 @@
-// WCAG-JIS-AUDIT-1-TIER3: Tier3 6アプリの静的構造監査(Structure + Modal/Focus Trapパターン)。
+// WCAG-JIS-AUDIT-1-TIER3: Tier3 のアプリ(下の TIER3 の件数ぶん)の静的構造監査(Structure + Modal/Focus Trapパターン)。
 // Read-only。Productionファイルは一切変更しない。
 const fs = require('fs');
 const path = require('path');

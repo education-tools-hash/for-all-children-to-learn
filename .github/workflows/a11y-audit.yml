@@ -24,9 +24,29 @@ name: a11y-audit
 # out of scope here), so every run reports today's absolute state, not a
 # diff against history. Only ERROR (a script crashing, or one of the 7
 # expected files being missing) fails the job.
+#
+# DAQS Phase 1 (this file's current shape):
+#  - The "baselineとの差分チェック" step (tools/daqs/diff-check.js) DOES now
+#    classify NEW / KNOWN / RESOLVED against tools/daqs/baseline.json.
+#  - Triggers: schedule + workflow_dispatch judge as before (NEW findings fail
+#    the job). A push to any branch except main runs the same checks in
+#    WARN-ONLY mode: NEW findings / coverage shrink become a ::warning:: and
+#    the job stays green; only a real ERROR (a script or the baseline failing
+#    to load) still fails. Switching push to "stop on NEW" is a user-approved
+#    step after the baseline is settled, done by editing the one `if` in the
+#    diff step. generate.yml is untouched (it only runs on pushes to main).
+#  - A 1-minute summary (NEW / KNOWN / RESOLVED, screen names from
+#    apps-data.json) goes first in the Job Summary; details are folded below
+#    it and attached as the `daqs-report` artifact. Nothing is written into the
+#    work tree for good: the audit scripts' own result files are copied into
+#    the artifact, then restored/removed, and the last step fails the job if
+#    `git status --porcelain` is not empty.
 
 on:
   workflow_dispatch: {}
+  push:
+    # main への push は generate.yml の領域(自動生成物のコミット)。main 以外の Phase ブランチだけ検査する。
+    branches-ignore: [main]
   schedule:
     # 毎週月曜 03:17 JST (UTC+9) = 毎週日曜 18:17 UTC.
     # 時刻を変える場合はこの cron 式の1行のみを編集すればよい。
@@ -68,6 +88,16 @@ jobs:
           test -f apps-data.json
           test -f generate.js
           echo "checkout verified: $(pwd) @ $actual_sha"
+
+      - name: 出力先を一時領域に決める（作業ツリーへ書き出さない、DAQS Phase 1）
+        shell: bash
+        run: |
+          set -e
+          out="${RUNNER_TEMP}/daqs-out"
+          mkdir -p "$out"
+          echo "DAQS_OUT=${out}" >> "$GITHUB_ENV"
+          echo "DAQS_DETAIL_MD=${out}/detail.md" >> "$GITHUB_ENV"
+          : > "${out}/detail.md"
 
       - name: 対象結果JSONを事前削除（鮮度保証、DAQS Phase 3B-IH）
         id: pre_clean
@@ -117,7 +147,8 @@ jobs:
           const REPO = process.cwd();
           const commitSha = process.env.GITHUB_SHA || '(unknown)';
           const runAt = new Date().toISOString();
-          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          // DAQS Phase 1: 詳細は一時領域の detail.md に書き、Job Summary では 1分レポートの後ろに畳んで出す。
+          const summaryPath = process.env.DAQS_DETAIL_MD || process.env.GITHUB_STEP_SUMMARY;
 
           const expectedFiles = [
             'tools/accessibility-audit/tier1/static-audit.js',
@@ -176,6 +207,7 @@ jobs:
 
           const appsData = require(path.join(REPO, 'apps-data.json'));
           const allAppFilenames = appsData.map((a) => a.filename).sort();
+          const externalApps = new Set(appsData.filter((a) => a.externalUrl).map((a) => a.filename));
 
           const rows = [];
           let anyError = false;
@@ -314,12 +346,15 @@ jobs:
 
           // --- カバレッジギャップ (apps-data.json 全体 vs tier1-3 固定リスト) ---
           const tierSet = new Set(tierCoveredApps);
-          const notCoveredByTiers = allAppFilenames.filter((a) => !tierSet.has(a));
+          const notCoveredByTiers = allAppFilenames.filter((a) => !tierSet.has(a) && !externalApps.has(a));
 
           summary.push(`### 対象アプリカバレッジ（apps-data.json = ${allAppFilenames.length}アプリ）`);
           summary.push('');
           summary.push(`- audit35-1 / main-heading-audit / body-structure：apps-data.json全${allAppFilenames.length}アプリを動的にカバー`);
           summary.push(`- tier1+tier2+tier3 static-audit.js：固定リストで${tierSet.size}アプリをカバー`);
+          if (externalApps.size > 0) {
+            summary.push(`- 外部公開のため対象外（本体HTMLがこのリポジトリに無い）: ${[...externalApps].join(', ')}`);
+          }
           if (notCoveredByTiers.length > 0) {
             summary.push(
               `- **NOT COVERED（tier1-3未対象）**: ${notCoveredByTiers.join(', ')} — tier別static-audit.jsの対象アプリ一覧が` +
@@ -349,24 +384,91 @@ jobs:
           flushAndExit(anyError ? 1 : 0);
           NODE_SCRIPT
 
-      - name: baselineとの差分チェック（NEW/KNOWN/RESOLVED/ERROR/カバレッジ、DAQS Phase 3B-IH）
+      - name: baselineとの差分チェック（NEW/KNOWN/RESOLVED/ERROR/カバレッジ、DAQS Phase 3B-IH / Phase 1）
         id: diff_check
         if: always()
         shell: bash
         run: |
+          set +e
           # 既存の "7つの静的アクセシビリティ監査を実行" ステップがERRORで
           # 失敗していても、診断情報を残すため常に実行する(if: always())。
           # --no-run は7スクリプトを再実行せず、直前のステップが書いた5つの
           # 結果JSONを読むだけ(二重実行の解消)。DAQS_NOT_BEFORE_MS は直前の
           # 事前削除ステップが書いた値を使い、鮮度判定の根拠にする。
-          # --json-out は既存の判定ロジック・exit codeを一切変えず、同じ
-          # report オブジェクトをファイルにも書き出すだけ(DAQS Phase 4A)。
-          node tools/daqs/diff-check.js --no-run --json-out tools/daqs/daqs-report.json
+          # diff-check.js 自身の Markdown は、GITHUB_STEP_SUMMARY を空にして標準出力へ出させ、
+          # 詳細(detail.md)の末尾に回す。JSON は一時領域へ出す(作業ツリーに置かない)。
+          GITHUB_STEP_SUMMARY= node tools/daqs/diff-check.js --no-run --json-out "${DAQS_OUT}/daqs-report.json" > "${DAQS_OUT}/diff-check.md"
+          rc=$?
+          cat "${DAQS_OUT}/diff-check.md" >> "${DAQS_DETAIL_MD}"
+          if [ "$rc" -eq 0 ]; then
+            exit 0
+          fi
+          # push 起動は警告のみ(DAQS Phase 1): 新規の指摘・検査対象の減少は警告にとどめ、job は成功のままにする。
+          # 実行エラー(結果の読み込み失敗・baseline の読み込み失敗など)だけは、push でも失敗にする。
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            has_error="$(node -e "try{const r=require(process.argv[1]);process.stdout.write(String(!r.classification||r.classification.hasError===true||!!r.fatal))}catch(e){process.stdout.write('true')}" "${DAQS_OUT}/daqs-report.json")"
+            if [ "$has_error" = "true" ]; then
+              echo "::error::DAQS diff-check failed with an execution error (push mode still fails on real errors)."
+              exit 1
+            fi
+            echo "::warning::DAQS: 新規の指摘、または検査対象の減少があります。push 起動は警告のみのため、job は失敗にしません。詳細は Job Summary を見てください。"
+            exit 0
+          fi
+          exit "$rc"
 
-      - name: 差分チェック結果JSONをartifactとして保存（DAQS Phase 4A）
+      - name: 5つの結果JSONを一時領域へ集める（DAQS Phase 1）
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "${DAQS_OUT}/audit-results"
+          for f in \
+            tools/audit35-1/audit-results.json \
+            tools/main-heading-audit/audit-results.json \
+            tools/accessibility-audit/tier1/static-audit-results.json \
+            tools/accessibility-audit/tier2/static-audit-results.json \
+            tools/accessibility-audit/tier3/static-audit-results.json; do
+            if [ -f "$f" ]; then
+              cp "$f" "${DAQS_OUT}/audit-results/$(echo "$f" | tr '/' '_')"
+            fi
+          done
+
+      - name: 1分レポートを Job Summary の先頭に出す（DAQS Phase 1）
+        if: always()
+        shell: bash
+        run: |
+          node tools/daqs/daqs-summary.js a11y --report "${DAQS_OUT}/daqs-report.json" --mode "${GITHUB_EVENT_NAME}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "<details><summary>詳細（7つの監査の結果と、差分チェックの全文）</summary>"
+            echo ""
+            cat "${DAQS_DETAIL_MD}"
+            echo ""
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 詳細を artifact として保存（DAQS Phase 1。差分チェックの結果JSON・詳細・5つの結果JSON）
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: daqs-report
-          path: tools/daqs/daqs-report.json
+          path: ${{ runner.temp }}/daqs-out
           if-no-files-found: error
+
+      - name: 作業ツリーが汚れていないことを機械で確かめる（DAQS Phase 1）
+        if: always()
+        shell: bash
+        run: |
+          # 監査スクリプトは、自分の結果JSONをリポジトリ内の固定の場所へ書く。上で artifact に写した後、
+          # 追跡されている3つは元に戻し、追跡されていない2つは消して、作業ツリーを検査前に戻す。
+          git checkout -- \
+            tools/accessibility-audit/tier1/static-audit-results.json \
+            tools/accessibility-audit/tier2/static-audit-results.json \
+            tools/accessibility-audit/tier3/static-audit-results.json
+          rm -f tools/audit35-1/audit-results.json tools/main-heading-audit/audit-results.json
+          dirty="$(git status --porcelain)"
+          if [ -n "$dirty" ]; then
+            echo "::error::working tree is not clean after the audits:"
+            echo "$dirty"
+            exit 1
+          fi
+          echo "working tree clean (git status --porcelain is empty)"
