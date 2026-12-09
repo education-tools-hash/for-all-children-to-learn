@@ -168,6 +168,13 @@
      selector only ever matches an element that also carries .puzzle-piece). */
   .drag-proxy.puzzle-piece { transform: none; }
   .target-btn.drag-hover { outline: 3px dashed var(--dm-color-primary-dark,#00857B); outline-offset: 2px; }
+  /* 「かたちでつくろう」専用の吸い付き合図(2026-12 重ね判定修正)。ドラッグ中の図形が下絵に十分重なって
+     いる間、その下絵(.target-snap)の輪郭を太くし、色も変える。色だけに頼らないよう、輪郭の太さの変化を
+     主な合図にする(シルエットに沿う 4 方向の drop-shadow で外側へ 3px 太らせ、枠線の 5px 帯も濃い橙にする)。
+     点滅・アニメーションは使わない(transition なし)。緑の四角い破線(.drag-hover)はパズルでは使わない。
+     かたち/おおきさの .target-btn には .target-snap は付かないため、そちらの見た目は変わらない。 */
+  .target-btn.puzzle-target.target-snap { filter: drop-shadow(3px 0 0 #D9480F) drop-shadow(-3px 0 0 #D9480F) drop-shadow(0 3px 0 #D9480F) drop-shadow(0 -3px 0 #D9480F); }
+  .target-btn.puzzle-target.target-snap .shape-visual { background: #D9480F; }
 
   /* outline/silhouette rendering for un-filled targets: a box-shadow inset does not clip cleanly
      along a clip-path polygon's diagonal edges (the triangle's slanted sides barely rendered),
@@ -2635,6 +2642,15 @@ function onTargetActivate(targetId, inputMethod) {
 ===================================================================== */
 var dragState = null; // { shapeId, pointerId, startX, startY, dragging, proxyEl, originalEl }
 var DRAG_THRESHOLD_PX = 8;
+// 「かたちでつくろう」の重ね判定のしきい値(1か所に置く。教室の実態に合わせてここだけ調整できる)。
+// ENTER: 図形の面積に対する重なりの割合がこれ以上なら「はまる」候補(吸い付きも始まる)。
+//        (図形の中心が下絵の矩形内にある場合も候補)
+// EXIT:  すでに吸い付いている下絵との重なりがこれ未満になるまでは吸い付きを解除しない(ちらつき防止)。
+// SWITCH_MARGIN: 吸い付き先を別の下絵へ移すとき、新しい候補の一致度(IoU)が現在より、この値を超えて
+//        大きい場合だけ移す(2つの下絵の境目で行き来しないため)。
+var PUZZLE_SNAP_ENTER_RATIO = 0.35;
+var PUZZLE_SNAP_EXIT_RATIO = 0.20;
+var PUZZLE_SNAP_SWITCH_MARGIN = 0.05;
 var suppressNextClick = false; // set once a real drag completes, so the browser's
                                 // post-pointerup synthetic click doesn't also fire
                                 // onShapeActivate (Phase26-D6.1 "1 gesture = 1 activation")
@@ -2649,6 +2665,7 @@ function finishDragVisuals(ds) {
   if (!ds) return;
   if (ds.proxyEl && ds.proxyEl.parentNode) ds.proxyEl.parentNode.removeChild(ds.proxyEl);
   document.querySelectorAll('.target-btn.drag-hover').forEach(function(el) { el.classList.remove('drag-hover'); });
+  document.querySelectorAll('.target-btn.target-snap').forEach(function(el) { el.classList.remove('target-snap'); });
   if (ds.originalEl) {
     ds.originalEl.classList.remove('dragging');
     try { ds.originalEl.releasePointerCapture(ds.pointerId); } catch (e) {}
@@ -2682,7 +2699,32 @@ function createDragProxy(originalEl) {
   proxy.style.pointerEvents = 'none'; // excluded from elementFromPoint() hit-testing
   proxy._offsetX = rect.width / 2;
   proxy._offsetY = rect.height / 2;
+  if (originalEl.classList.contains('puzzle-piece')) fitPuzzleDragProxy(proxy, originalEl);
   return proxy;
+}
+// 「かたちでつくろう」専用: ドラッグ表示の図形を、対応する下絵の shape-visual の実寸に合わせる。
+// ドラッグ開始時の1回だけ呼ぶ(ドラッグ中は大きさを変えない)。トレイの図形そのものは変えない。
+// ・見た目の大きさ: 下絵の shape-visual の used 幅/高さ(回転しても変わらない配置上の大きさ)。
+//   44px の最小サイズで箱が広げられた下絵でも、shape-visual 自身の実寸なので同じになる。
+// ・重なり判定に使う図形の外接矩形(proxy._puzzleFig): 下絵の shape-visual の getBoundingClientRect。
+//   回転のある部品では回転後の外接矩形になる(下絵と同じ見た目の範囲)。
+// 箱の大きさは、図形の大きさ + 箱の内側余白(.puzzle-piece の padding 4px)。下絵の箱と同じ作りなので、
+// 見た目の図形は下絵の図形とぴったり同じ大きさ・同じ向きになる。対応する下絵が見つからないときは何もしない。
+function fitPuzzleDragProxy(proxy, originalEl) {
+  var own = targetsTray.querySelector('.target-btn[data-target-id="' + originalEl.dataset.shapeId + '"] .shape-visual');
+  if (!own) return;
+  var cs = getComputedStyle(own);
+  var vw = parseFloat(cs.width), vh = parseFloat(cs.height);
+  if (!(vw > 0) || !(vh > 0)) return;
+  var ocs = getComputedStyle(originalEl);
+  var boxW = vw + parseFloat(ocs.paddingLeft) + parseFloat(ocs.paddingRight);
+  var boxH = vh + parseFloat(ocs.paddingTop) + parseFloat(ocs.paddingBottom);
+  proxy.style.width = boxW + 'px';
+  proxy.style.height = boxH + 'px';
+  proxy._offsetX = boxW / 2;
+  proxy._offsetY = boxH / 2;
+  var bb = own.getBoundingClientRect();
+  proxy._puzzleFig = { w: bb.width, h: bb.height };
 }
 function positionDragProxy(proxy, clientX, clientY) {
   proxy.style.left = (clientX - proxy._offsetX) + 'px';
@@ -2699,6 +2741,68 @@ function updateDragHoverHighlight(clientX, clientY) {
   var hit = hitTestTarget(clientX, clientY);
   document.querySelectorAll('.target-btn.drag-hover').forEach(function(el) { if (el !== hit) el.classList.remove('drag-hover'); });
   if (hit) hit.classList.add('drag-hover');
+}
+
+// 「かたちでつくろう」専用の重ね判定。指の位置ではなく、ドラッグ中の図形(指の位置を中心にした外接矩形)と
+// 未配置の下絵(shape-visual の外接矩形)の重なりで決める。かたち/おおきさは従来の hitTestTarget のまま。
+// 候補の条件: 重なり面積 / 図形の面積 >= PUZZLE_SNAP_ENTER_RATIO、または図形の中心が下絵の矩形内。
+// 候補の中から選ぶ基準は重なりの大きさ(IoU = 重なり / 2つの面積の和集合)。IoU を使う理由: 大きな下絵の
+// 箱の中に小さな下絵がある絵(ひこうきの胴体と黒い丸 など)で、面積の絶対値だけで比べると、小さな図形は
+// 大きな箱の中に常に全部入るため、正しい小さな下絵より大きな箱が選ばれてしまう。
+// 吸い付き中(snapId あり)は、その下絵との重なりが PUZZLE_SNAP_EXIT_RATIO 以上の間は保持する。
+// 戻り値: { id: 選ばれた下絵の id か null, snapped: 吸い付き表示にするか }。
+function evaluatePuzzleDrop(ds, clientX, clientY) {
+  var fig = ds.puzzleFig;
+  var fx = clientX - fig.w / 2, fy = clientY - fig.h / 2;
+  var figArea = fig.w * fig.h;
+  var best = null, current = null;
+  Array.prototype.forEach.call(targetsTray.querySelectorAll('.target-btn:not(.target-filled)'), function(btn) {
+    var vis = btn.querySelector('.shape-visual');
+    if (!vis) return;
+    var r = vis.getBoundingClientRect();
+    var iw = Math.min(fx + fig.w, r.right) - Math.max(fx, r.left);
+    var ih = Math.min(fy + fig.h, r.bottom) - Math.max(fy, r.top);
+    var inter = (iw > 0 && ih > 0) ? iw * ih : 0;
+    var tArea = r.width * r.height;
+    var union = figArea + tArea - inter;
+    var m = {
+      id: btn.dataset.targetId,
+      ratio: figArea > 0 ? inter / figArea : 0,
+      iou: union > 0 ? inter / union : 0,
+      centerIn: clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom
+    };
+    if (m.id === ds.snapId) current = m;
+    if ((m.ratio >= PUZZLE_SNAP_ENTER_RATIO || m.centerIn) && (!best || m.iou > best.iou)) best = m;
+  });
+  var holdCurrent = current && current.ratio >= PUZZLE_SNAP_EXIT_RATIO;
+  var chosen;
+  if (holdCurrent) {
+    chosen = (best && best.id !== current.id && best.iou > current.iou + PUZZLE_SNAP_SWITCH_MARGIN) ? best : current;
+  } else {
+    chosen = best;
+  }
+  return { id: chosen ? chosen.id : null, snapped: !!chosen };
+}
+// ドラッグ中の表示更新(パズル専用)。吸い付き中は図形を下絵の中心に重ねて表示するが、指の位置の追跡と
+// 重ね判定は(指の位置を中心にした図形で)続けるので、重なりが小さくなれば通常の追従表示に戻る。
+function updatePuzzleDragView(ds, clientX, clientY) {
+  var res = evaluatePuzzleDrop(ds, clientX, clientY);
+  ds.snapId = res.snapped ? res.id : null;
+  var snapBtn = null;
+  document.querySelectorAll('.target-btn.target-snap').forEach(function(el) {
+    if (el.dataset.targetId === ds.snapId) snapBtn = el; else el.classList.remove('target-snap');
+  });
+  if (ds.snapId && !snapBtn) {
+    snapBtn = targetsTray.querySelector('.target-btn[data-target-id="' + ds.snapId + '"]');
+    if (snapBtn) snapBtn.classList.add('target-snap');
+  }
+  var vis = snapBtn && snapBtn.querySelector('.shape-visual');
+  if (vis) {
+    var r = vis.getBoundingClientRect();
+    positionDragProxy(ds.proxyEl, r.left + r.width / 2, r.top + r.height / 2);
+  } else {
+    positionDragProxy(ds.proxyEl, clientX, clientY);
+  }
 }
 
 function onShapePointerDown(e, shapeId) {
@@ -2739,10 +2843,13 @@ function onShapePointerMove(e) {
     dragState.originalEl.classList.add('dragging');
     dragState.proxyEl = createDragProxy(dragState.originalEl);
     document.body.appendChild(dragState.proxyEl);
+    dragState.puzzleFig = dragState.proxyEl._puzzleFig || null; // 「かたちでつくろう」のときだけ入る
+    dragState.snapId = null;
   }
   e.preventDefault(); // only once a drag is confirmed — before that, ordinary page
                        // scroll starting on a shape is left alone (touch-action:none
                        // on .shape-btn handles the initial-gesture race; see CSS)
+  if (dragState.puzzleFig) { updatePuzzleDragView(dragState, e.clientX, e.clientY); return; }
   positionDragProxy(dragState.proxyEl, e.clientX, e.clientY);
   updateDragHoverHighlight(e.clientX, e.clientY);
 }
@@ -2750,7 +2857,16 @@ function onShapePointerUp(e) {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
   var ds = dragState;
   dragState = null;
-  var dropTarget = ds.dragging ? hitTestTarget(e.clientX, e.clientY) : null;
+  var dropTarget = null;
+  if (ds.dragging) {
+    if (ds.puzzleFig) {
+      // 「かたちでつくろう」: 吸い付き表示と同じ重ね判定の結果で決める(見えていた状態と離したときの結果が一致する)
+      var pr = evaluatePuzzleDrop(ds, e.clientX, e.clientY);
+      dropTarget = pr.id ? targetsTray.querySelector('.target-btn[data-target-id="' + pr.id + '"]') : null;
+    } else {
+      dropTarget = hitTestTarget(e.clientX, e.clientY);
+    }
+  }
   finishDragVisuals(ds); // always release the capture claimed at pointerdown, even if the
                           // threshold was never crossed (proxy/class cleanup are no-ops then)
   if (!ds.dragging) return; // never crossed the threshold — let the normal click handle it as a tap
