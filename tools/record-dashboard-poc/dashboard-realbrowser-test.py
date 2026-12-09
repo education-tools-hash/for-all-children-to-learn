@@ -312,9 +312,20 @@ def gaze_regressions(browser):
                 page.mouse.down(); page.mouse.up()
                 check('okane: mouse duplicate cannot turn gaze back on', page.evaluate('!appSettings.gaze'))
                 page.evaluate('stopGazePointer();closeSettingsModal()')
-        # Compare the unchanged keyboard paths with the Phase production baseline.
+        # Compare the unchanged keyboard paths with the Phase production baseline (b5b7e06).
+        # okane-app is the one exception (DAQS follow-up, 2026-12-09): commit 8d1bc9f
+        # (2026-10-06, COMMON-A11Y-STRICT-CONTAINMENT-PILOT-WAVE-1) deliberately wired the
+        # common A11y panel's Tab containment (window.trapA11yPanelFocus) into okane-app, so
+        # its Tab/Shift+Tab trace no longer matches b5b7e06 BY DESIGN (b5b7e06: focus leaves
+        # the panel; 8d1bc9f onward: focus stays inside; Escape closes the panel and returns
+        # focus to donomanaA11yBtn in both). For okane-app the reference is therefore the
+        # wiring commit, AND the check also requires that Tab/Shift+Tab never leave the panel
+        # (so a snapshot cannot hide a lost containment). The app's code is not changed.
         # kyou already lacks an app-level call to trapA11yPanelFocus: do not turn
         # that separate accessibility finding into an unrelated fix in this Phase.
+        TRACE_REFERENCE_COMMIT = {
+            'okane-app': '8d1bc9fd1a4a9ebc993cbcaa8b0644e6e1ee9a17',  # intended Strict Containment wiring
+        }
         def panel_trace(baseline=False):
             c = browser.new_context(viewport={'width': 1280, 'height': 900})
             p = c.new_page()
@@ -322,7 +333,7 @@ def gaze_regressions(browser):
             url = (REPO_ROOT / (app + '.html')).as_uri()
             if baseline:
                 html = subprocess.check_output(['git', 'show',
-                    'b5b7e0623d73a9846fb77eda5f64061f0c6e9a65:' + app + '.html'],
+                    TRACE_REFERENCE_COMMIT.get(app, 'b5b7e0623d73a9846fb77eda5f64061f0c6e9a65') + ':' + app + '.html'],
                     cwd=REPO_ROOT, text=True)
                 p.route(url, lambda r: r.fulfill(body=html, content_type='text/html'))
             p.goto(url)
@@ -342,7 +353,8 @@ def gaze_regressions(browser):
             c.close()
             return trace, layout
         reference, current = panel_trace(True), panel_trace()
-        check(f'{app}: A11y Tab/Shift+Tab/Escape matches production baseline', reference[0] == current[0])
+        contained = all(step[2] for step in current[0][:-1]) if app in TRACE_REFERENCE_COMMIT else True
+        check(f'{app}: A11y Tab/Shift+Tab/Escape matches production baseline', reference[0] == current[0] and contained)
         check(f'{app}: responsive widths match baseline at five sizes', reference[1] == current[1])
         if app == 'kyou-no-kiroku':
             print('  [KNOWN] kyou: baseline A11y Tab containment missing; outside Phase scope')
