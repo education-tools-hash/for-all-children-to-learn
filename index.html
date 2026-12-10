@@ -803,6 +803,11 @@
   .purpose-entry--compact .pe-btn-icon { font-size: 24px; }
   .purpose-entry--compact .pe-btn-label { font-size: clamp(11px, 1.8vw, 12px); }
   /* Phase TOP-RENEWAL-D3(D2-2/D2-6): ウィザード導線を小さなテキストリンクに格下げ */
+  /* 結果見出し(#heading-results)の下の、初期表示6教材の選定理由の一文。見出しより小さく控えめな文字。押せない表示(装飾・動きなし)。
+     初期表示(分類タブ'initial'かつ検索語なし)のときだけ updateResultsHeading() が hidden を外す。 */
+  .results-reason { margin: 0; font-size: clamp(12px, 2.2vw, 14px); font-weight: 600; line-height: 1.7; color: var(--ink-soft); }
+  .results-reason[hidden] { display: none; }
+  body.hc-mode .results-reason { color: #fff; }
   .wizard-text-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; max-width: 100%; padding: 6px 8px; margin: 2px auto 0; font-size: clamp(14px, 2.6vw, 17px); font-weight: 700; line-height: 1.5; text-align: center; color: var(--teal-dark); text-decoration: underline; text-underline-offset: 3px; }
   /* Phase TOP-RENEWAL-D3(D2-3): 教材グリッド一本化に伴う、グリッド末尾のアプリ紹介ページへの導線 */
   .grid-footer-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; max-width: 100%; padding: 6px 8px; margin: 4px auto 0; font-size: clamp(14px, 2.6vw, 17px); font-weight: 700; line-height: 1.5; text-align: center; color: var(--teal-dark); text-decoration: underline; text-underline-offset: 3px; }
@@ -2247,7 +2252,8 @@
 
   <!-- 教材グリッド：初期表示はおすすめ＋新着のみ。独立した「おすすめアプリ」ブロックは廃止し一本化(D2-1/D2-3) -->
   <section class="section" id="resultsSection" aria-labelledby="heading-results">
-    <h2 class="section-label" id="heading-results">⭐🆕 おすすめ・新着の教材</h2>
+    <h2 class="section-label" id="heading-results">⭐ まずはこの6教材から</h2>
+    <p class="results-reason" id="resultsReason">検索でよく見つけられている教材と、視線入力の教材を集めました。</p>
     <div class="app-grid" id="appGrid-results"></div>
     <a class="grid-footer-link" href="app-intro.html">📱 各アプリの詳しい説明はアプリ紹介ページへ →</a>
   </section>
@@ -3242,6 +3248,10 @@ const RESULTS_HEADING = {
 function updateResultsHeading(label) {
   const heading = document.getElementById('heading-results');
   if (heading) heading.textContent = label || RESULTS_HEADING[currentCat] || RESULTS_HEADING.all;
+  // 選定理由の一文は、初期表示(分類タブが'initial'で、検索語がなく、目的別検索の見出しでもない)のときだけ出す。
+  // 見出しと同じこの1か所で切り替えるので、分類タブ・検索・目的別検索のどの経路でも表示と見出しがずれない。
+  const reason = document.getElementById('resultsReason');
+  if (reason) reason.hidden = !(!label && currentCat === 'initial' && !normalizeSearchText(searchInput.value));
 }
 
 filterTabs.forEach(tab => {
