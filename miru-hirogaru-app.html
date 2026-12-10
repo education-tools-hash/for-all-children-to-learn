@@ -87,7 +87,7 @@
   .room-shelf { position: fixed; left: 0; right: 0; bottom: 22vh; height: 10px; background: linear-gradient(180deg, #E9C9A0 0%, #DDB688 100%); box-shadow: 0 3px 6px rgba(150,110,60,0.18); opacity: 0.55; pointer-events: none; z-index: 0; }
   .room-bunting { position: fixed; top: 0; left: 0; right: 0; height: 46px; pointer-events: none; z-index: 0; opacity: 0.5; overflow: hidden; }
   .room-bunting svg { width: 100%; height: 100%; display: block; }
-  .app { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: var(--dm-space-6,24px) var(--dm-space-4,16px) var(--dm-space-8,48px); min-height: 100vh; display: flex; flex-direction: column; }
+  .app { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: var(--dm-space-6,24px) var(--dm-space-4,16px) var(--mh-bottom-reserve,68px); min-height: 100vh; display: flex; flex-direction: column; }
   /* padding-left clears the fixed #donomanaHomeBtn (top:12/left:12, 44x44px, so its
      right edge sits at x=56 in viewport coords) — .app's own 16px padding alone left
      the title's first ~2 characters rendered directly under the home icon at narrow
@@ -108,13 +108,13 @@
      "2 on top + 1 below" staggered layout (§24: avoid a cramped rigid 3-across row)
      can form naturally instead of forcing 3 across a narrow viewport. */
   #targetArea { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--dm-space-6,24px); flex-wrap: nowrap; min-height: 220px; }
-  #targetArea.level2 { gap: var(--dm-space-5,20px); }
+  #targetArea.level2 { gap: var(--mh-g2); }
   /* Level3 uses grid (not flex) for the "2 top + 1 below" stagger (§24: avoid a
      cramped rigid 3-across row): a flex flex-basis:100% approach was tried first,
      but flex-basis overrides the item's own `width`, so the 3rd toy stretched to
      fill the full row width and its image ballooned huge. Grid lets a spanning
      item keep its own width while still centering across both columns. */
-  #targetArea.level3 { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-content: center; gap: var(--dm-space-4,16px) var(--dm-space-3,12px); }
+  #targetArea.level3 { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; align-content: center; gap: var(--mh-g3y) var(--mh-g3x); }
   /* nth-of-type (not nth-child): the room-decor <div> elements are inserted before the
      toy <button>s in the DOM, which would throw off a child-index count */
   #targetArea.level3 .mh-toy:nth-of-type(3) { grid-column: 1 / 3; justify-self: center; }
@@ -215,6 +215,13 @@
   .toggle input:focus-visible + .toggle-slider { outline: var(--dm-focus-width,3px) solid var(--dm-focus-color,#00A99D); outline-offset: 2px; }
   .settings-close-btn { min-height: 44px; padding: var(--dm-space-2,8px) var(--dm-space-4,16px); border-radius: var(--dm-radius-md,9px); border: none; background: var(--dm-color-primary,#00A99D); color: #fff; font-size: 0.9375rem; font-weight: 700; cursor: pointer; margin-top: var(--dm-space-3,12px); }
 
+  /* おもちゃの大きさ: 3択のボタン(高さ44px以上、選択中は塗り+aria-pressed。色だけに頼らず太枠でも示す) */
+  .toysize-row { flex-direction: column; align-items: stretch; }
+  .size-choice { display: flex; flex-wrap: wrap; gap: var(--dm-space-2,8px); }
+  .size-choice-btn { min-height: 44px; min-width: 44px; flex: 1 1 auto; padding: var(--dm-space-2,8px) var(--dm-space-3,12px); border-radius: var(--dm-radius-md,9px); border: 2px solid var(--dm-color-border,#EDF1F0); background: #fff; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
+  .size-choice-btn[aria-pressed="true"] { background: var(--dm-color-primary,#00A99D); border-color: var(--dm-color-primary-dark,#00857B); color: #fff; }
+  .size-choice-btn:focus-visible { outline: var(--dm-focus-width,3px) solid var(--dm-focus-color,#00A99D); outline-offset: 2px; }
+
   #recordsList .record-item { border-bottom: 1px solid var(--dm-color-border,#EDF1F0); padding: var(--dm-space-2,8px) 0; font-size: 0.9375rem; }
   #recordsEmpty { color: var(--dm-color-sub,#5E6D78); font-size: 0.9375rem; }
   #recordsCsvBtn, #recordsDeleteBtn, #recordsShowMoreBtn { min-height: 44px; padding: var(--dm-space-2,8px) var(--dm-space-4,16px); border-radius: var(--dm-radius-md,9px); border: 2px solid var(--dm-color-border,#EDF1F0); background: #fff; font-size: 0.875rem; font-weight: 700; cursor: pointer; margin-top: var(--dm-space-2,8px); margin-right: var(--dm-space-2,8px); }
@@ -223,14 +230,57 @@
      Toy assets are natively ~230-256px wide x ~446-512px tall (aspect ~0.5-0.56);
      width below drives display size, height follows automatically via .mh-toy-img's
      width:100%/height:auto so each toy's own proportions are preserved. */
-  .mh-toy.size-1 { width: 190px; }
-  .mh-toy.size-2 { width: 148px; }
-  .mh-toy.size-3 { width: 124px; }
+  /* ---- おもちゃの大きさ設定 (ふつう / おおきい / とくに大きい) ----
+     表示幅 = 絵の幅(--mh-core) + 左右padding 14px×2。--mh-core は次の3つの最小値:
+       (1) 基準の絵幅 × 倍率  … 基準は従来の固定値(ふつう=従来と同一: L1 162/L2 120/L3 96px、
+           幅480px以下は 128/92/74px)、倍率 --mh-k1/2/3 は body.mh-size-* で切替
+       (2) 横幅の上限 --mh-capw   … 画面(.app内側)に横並びが収まる最大
+       (3) 高さの上限 --mh-caph   … 画面の高さに収まる最大。--mh-avail は JS(updateToyAvail)が
+           「画面高 − おもちゃ領域より上の高さ − 下部の予約」から実測して渡す(未実行時は近似値)
+     画像(下半分に描かれたPNG)は加工せず、縦横比 --mh-r(最大の縦長=びっくりばこ 約2.02)で高さを見積もる。 */
+  :root {
+    --mh-g2: var(--dm-space-5,20px); --mh-g3x: var(--dm-space-3,12px); --mh-g3y: var(--dm-space-4,16px);
+    --mh-vh: 100vh; --mh-avail: calc(var(--mh-vh) - 250px - var(--mh-bottom-reserve,68px));
+    --mh-cw: calc(min(100vw, 720px) - 36px);   /* .app内側(両側16px)から、スキャン輪郭(17px張り出し)分を更に2pxずつ引いた幅 */
+    --mh-r: 2.03; --mh-rows: 2; --mh-cols: 2;
+    --mh-k1: 1.5; --mh-k2: 1.25; --mh-k3: 1.3;  /* 既定=おおきい */
+  }
+  @supports (height: 100dvh) { :root { --mh-vh: 100dvh; } }
+  body.mh-size-normal { --mh-k1: 1; --mh-k2: 1; --mh-k3: 1; }
+  body.mh-size-large  { --mh-k1: 1.5; --mh-k2: 1.25; --mh-k3: 1.3; }
+  body.mh-size-xlarge { --mh-k1: 2; --mh-k2: 2; --mh-k3: 2; } /* 上限は (2)(3) が決める */
+  .mh-toy {
+    --mh-core: max(56px, min(calc(var(--mh-base) * var(--mh-k)), var(--mh-capw), var(--mh-caph)));
+    width: calc(var(--mh-core) + 28px);
+    min-width: 0;
+  }
+  .mh-toy.size-1 { --mh-base: 162px; --mh-k: var(--mh-k1);
+    --mh-capw: calc(var(--mh-cw) - 28px);
+    --mh-caph: calc((var(--mh-avail) - 28px) / var(--mh-r)); }
+  .mh-toy.size-2 { --mh-base: 120px; --mh-k: var(--mh-k2);
+    --mh-capw: calc((var(--mh-cw) - var(--mh-g2)) / 2 - 28px);
+    --mh-caph: calc((var(--mh-avail) - 28px) / var(--mh-r)); }
+  .mh-toy.size-3 { --mh-base: 96px; --mh-k: var(--mh-k3);
+    --mh-capw: calc((var(--mh-cw) - (var(--mh-cols) - 1) * var(--mh-g3x)) / var(--mh-cols) - 28px);
+    --mh-caph: calc(((var(--mh-avail) - (var(--mh-rows) - 1) * var(--mh-g3y)) / var(--mh-rows) - 28px) / var(--mh-r)); }
   @media (max-width: 480px) {
-    .mh-toy.size-1 { width: 156px; }
-    .mh-toy.size-2 { width: 120px; }
-    .mh-toy.size-3 { width: 102px; }
-    #targetArea.level3 { gap: var(--dm-space-3,12px) var(--dm-space-2,8px); }
+    :root { --mh-g3x: var(--dm-space-2,8px); --mh-g3y: var(--dm-space-3,12px); }
+    .mh-toy.size-1 { --mh-base: 128px; }
+    .mh-toy.size-2 { --mh-base: 92px; }
+    .mh-toy.size-3 { --mh-base: 74px; }
+  }
+  /* 横向きで高さが低い画面(例: iPhone横 844x390): 上部の余白を詰め、レベル3は3つを1列に並べて
+     縦に収める。下部の予約は左右の隅の固定ボタン(歯車・学習のきろく)に届かない幅だけを使うため最小にする。 */
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root { --mh-rows: 1; --mh-cols: 3; --mh-bottom-reserve: 20px;
+      --mh-cw: calc(min(100vw - 330px, 720px - 36px)); /* 左下「学習のきろく」・右下の歯車の内側に収める */ }
+    .app { padding-top: 8px; }
+    .app-header { margin-bottom: 4px; }
+    .app-title { font-size: 1.125rem; }
+    .level-row { margin: 0; }
+    #softCompleteText { margin: 2px 0; min-height: 1.3em; font-size: 0.9375rem; }
+    #targetArea.level3 { grid-template-columns: repeat(3, max-content); }
+    #targetArea.level3 .mh-toy:nth-of-type(3) { grid-column: auto; justify-self: auto; }
   }
 
   /* Phase M10-I: piano-ready.png(1328x1024, aspect ~1.12)・piano-active.png
@@ -240,19 +290,27 @@
      個別に拡大する(非破壊的CSS補正、画像自体は無加工)。ready/activeで画像自体の
      aspectが異なる(他5トイはready/active間で同一canvas寸法だが、pianoはUser提供の
      新assetがready/activeで別々の寸法のため)ため、幅補正値もそれぞれ個別に計算した。 */
-  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-1 { width: 362px; }
-  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-2 { width: 275px; }
-  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-3 { width: 226px; }
-  .mh-toy[data-toy-id="piano"].is-activated.size-1 { width: 420px; }
-  .mh-toy[data-toy-id="piano"].is-activated.size-2 { width: 318px; }
-  .mh-toy[data-toy-id="piano"].is-activated.size-3 { width: 260px; }
+  /* (おもちゃの大きさ設定) 従来の固定幅は「(従来幅−padding28px) ÷ 他トイの従来の絵幅」の倍率 --mh-pf に
+     置き換えた。ふつう では従来と同じ幅(362/275/226・420/318/260、幅480px以下は 292/217/180・300/225/185)になり、
+     大きさを変えても他のおもちゃと高さがそろう関係(同じ倍率の考え方)を保つ。横長なので画面幅の上限
+     (--mh-pcap)だけ別に掛ける。 */
+  .mh-toy[data-toy-id="piano"] { width: min(calc(var(--mh-core) * var(--mh-pf) + 28px), var(--mh-pcap)); }
+  .mh-toy[data-toy-id="piano"].size-1 { --mh-pcap: var(--mh-cw); }
+  .mh-toy[data-toy-id="piano"].size-2 { --mh-pcap: calc(var(--mh-cw) - var(--mh-g2) - var(--mh-core) - 28px); }
+  .mh-toy[data-toy-id="piano"].size-3 { --mh-pcap: calc(var(--mh-cw) - (var(--mh-cols) - 1) * var(--mh-g3x) - (var(--mh-cols) - 1) * (var(--mh-core) + 28px)); }
+  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-1 { --mh-pf: calc(334 / 162); }
+  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-2 { --mh-pf: calc(247 / 120); }
+  .mh-toy[data-toy-id="piano"]:not(.is-activated).size-3 { --mh-pf: calc(198 / 96); }
+  .mh-toy[data-toy-id="piano"].is-activated.size-1 { --mh-pf: calc(392 / 162); }
+  .mh-toy[data-toy-id="piano"].is-activated.size-2 { --mh-pf: calc(290 / 120); }
+  .mh-toy[data-toy-id="piano"].is-activated.size-3 { --mh-pf: calc(232 / 96); }
   @media (max-width: 480px) {
-    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-1 { width: 292px; }
-    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-2 { width: 217px; }
-    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-3 { width: 180px; }
-    .mh-toy[data-toy-id="piano"].is-activated.size-1 { width: 300px; }
-    .mh-toy[data-toy-id="piano"].is-activated.size-2 { width: 225px; }
-    .mh-toy[data-toy-id="piano"].is-activated.size-3 { width: 185px; }
+    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-1 { --mh-pf: calc(264 / 128); }
+    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-2 { --mh-pf: calc(189 / 92); }
+    .mh-toy[data-toy-id="piano"]:not(.is-activated).size-3 { --mh-pf: calc(152 / 74); }
+    .mh-toy[data-toy-id="piano"].is-activated.size-1 { --mh-pf: calc(272 / 128); }
+    .mh-toy[data-toy-id="piano"].is-activated.size-2 { --mh-pf: calc(197 / 92); }
+    .mh-toy[data-toy-id="piano"].is-activated.size-3 { --mh-pf: calc(157 / 74); }
   }
 
   /* ---- Gaze Accessibility Standard v1.0 Reference Implementation (Phase M11.3-A) ---- */
@@ -267,10 +325,11 @@
      per Gaze Standard §13.2's own recommendation) that widens the existing gap value
      only. Values verified against 375px-width Rendered Validation math (see Phase
      M11.3-A report) to stay clear of horizontal overflow at both Level2 and Level3. */
-  body.gaze-spacing-wide #targetArea.level2 { gap: 34px; }
-  body.gaze-spacing-wide #targetArea.level3 { gap: 26px 20px; }
+  /* (Phase: おもちゃの大きさ設定) 間隔の値は --mh-g2 / --mh-g3x / --mh-g3y に集約し、
+     おもちゃ幅の上限計算(下記 responsive toy sizing)と同じ値を共有する。値自体は従来と同一。 */
+  body.gaze-spacing-wide { --mh-g2: 34px; --mh-g3x: 20px; --mh-g3y: 26px; }
   @media (max-width: 480px) {
-    body.gaze-spacing-wide #targetArea.level3 { gap: 20px 14px; }
+    body.gaze-spacing-wide { --mh-g3x: 14px; --mh-g3y: 20px; }
   }
 
   /* Settings panel: Gaze Standard §15.2 group structure (A視線入力/B選択/C見やすさ・
@@ -710,6 +769,14 @@
       <label for="toggleSound">音</label>
       <label class="toggle"><input type="checkbox" id="toggleSound" checked><span class="toggle-slider"></span></label>
     </div>
+    <div class="setting-row toysize-row" role="group" aria-labelledby="toySizeLabel">
+      <span id="toySizeLabel">おもちゃの大きさ</span>
+      <div class="size-choice">
+        <button type="button" class="size-choice-btn" data-toy-size="normal" tabindex="0" aria-pressed="false">ふつう</button>
+        <button type="button" class="size-choice-btn" data-toy-size="large" tabindex="0" aria-pressed="true">おおきい</button>
+        <button type="button" class="size-choice-btn" data-toy-size="xlarge" tabindex="0" aria-pressed="false">とくに大きい</button>
+      </div>
+    </div>
     <div class="setting-row">
       <label for="toggleGaze">視線入力</label>
       <label class="toggle"><input type="checkbox" id="toggleGaze" tabindex="0"><span class="toggle-slider"></span></label>
@@ -816,6 +883,7 @@
       <p>右下の「⚙️ アクセシビリティ設定」から、このアプリの詳しい設定を開けます。</p>
       <ul>
         <li><b>音</b>：働きかけたときの音のON/OFF</li>
+        <li><b>おもちゃの大きさ</b>：おもちゃの絵の大きさを「ふつう」「おおきい」「とくに大きい」から選べます（はじめは「おおきい」）</li>
         <li><b>視線入力</b>：見つめる時間などの細かい調整</li>
       </ul>
 
@@ -1212,6 +1280,7 @@ var lastDwellDurationMs = null; // captured only for gaze activations, consumed 
 var STORAGE_LOG_KEY = 'miru_hirogaru_log';
 var STORAGE_SETTINGS_KEY = 'miru_hirogaru_settings';
 var soundEnabled = true;
+var toySize = 'large';   // おもちゃの大きさ: 'normal'(ふつう) | 'large'(おおきい=既定) | 'xlarge'(とくに大きい)
 var gazeEnabled = false;
 var scanMode = false;
 
@@ -1221,6 +1290,7 @@ function loadSettings() {
     if (!raw) return;
     var s = JSON.parse(raw);
     if (typeof s.soundEnabled === 'boolean') soundEnabled = s.soundEnabled;
+    if (s.toySize === 'normal' || s.toySize === 'large' || s.toySize === 'xlarge') toySize = s.toySize; // 無い/不正な値は既定('large')のまま
     // Gaze Accessibility Standard v1.0 §16 — stored in this app's existing single
     // settings object, not a new localStorage key (no key proliferation).
     if (typeof s.gazeEnabled === 'boolean') gazeEnabled = s.gazeEnabled;
@@ -1237,6 +1307,7 @@ function saveSettings() {
   try {
     localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify({
       soundEnabled: soundEnabled,
+      toySize: toySize,
       gazeEnabled: gazeEnabled,
       dwellDurationMs: dwellDurationMs,
       entryDelayMs: entryDelayMs,
@@ -1282,6 +1353,40 @@ function ensureAudioCtx() {
 // peakGain一律最大化ではなく、(a)全SFX共通のSFX_GAINで底上げしつつ、
 // (b)太鼓・びっくり箱のみ継続時間を延長し、太鼓は低域下限を引き上げて補正した。
 var SFX_GAIN = 1.6;
+// Phase (おもちゃの大きさ設定と音の底上げ): 6音の実測ピークが 0.19〜0.58 とばらついていた
+// (ベル・ピアノ・くまさんが小さく、たいこ・びっくりばこが大きい)ため、おもちゃごとの倍率で
+// ピークを 0.78 前後にそろえる。値は OfflineAudioContext(乱数固定)での実測から算出。
+// 音程・音色・長さは変えない。重なり・端末差による 1.0 超えの歪みは、出力側のリミッター
+// (ソフトクリップ)が最終防衛線として受ける。
+var TOY_SFX_GAIN = { drum: 1.34, piano: 3.63, bell: 3.86, jackbox: 1.88, bear: 4.06, train: 2.43 };
+var sfxOut = null; // 再生中のおもちゃの出力ノード(tone/noiseBurstの接続先)。未設定ならdestination。
+function getSfxLimiter(ctx) {
+  // 出力側の安全装置: 0.8までは素通し(音量そろえの実測値がそのまま出る)、それを超える重なりだけを
+  // 1.0未満へ滑らかに丸める(ソフトクリップ)。DynamicsCompressorはブラウザ側の自動メイクアップ補正で
+  // 実測値が読めなくなるため使わない。入力が±1を超えても曲線の端(±1.0)で頭打ちになる。
+  if (!ctx._mhLimiter) {
+    var N = 2049, curve = new Float32Array(N), KNEE = 0.8;
+    for (var i = 0; i < N; i++) {
+      var x = (i / (N - 1)) * 2 - 1, ax = Math.abs(x);
+      var y = ax <= KNEE ? ax : KNEE + (1 - KNEE) * Math.tanh((ax - KNEE) / (1 - KNEE));
+      curve[i] = x < 0 ? -y : y;
+    }
+    var shaper = ctx.createWaveShaper();
+    shaper.curve = curve;
+    shaper.connect(ctx.destination);
+    ctx._mhLimiter = shaper;
+  }
+  return ctx._mhLimiter;
+}
+function triggerToySfx(ctx, now, toyId) {
+  var fn = TOY_SFX[toyId];
+  if (!fn) return;
+  var out = ctx.createGain();
+  out.gain.value = TOY_SFX_GAIN[toyId] || 1;
+  out.connect(getSfxLimiter(ctx));
+  sfxOut = out;
+  try { fn(ctx, now); } finally { sfxOut = null; }
+}
 function tone(ctx, t0, freq1, freq2, dur, peakGain, type) {
   peakGain = peakGain * SFX_GAIN;
   var osc = ctx.createOscillator(), gain = ctx.createGain();
@@ -1291,7 +1396,7 @@ function tone(ctx, t0, freq1, freq2, dur, peakGain, type) {
   gain.gain.setValueAtTime(0.0001, t0);
   gain.gain.exponentialRampToValueAtTime(peakGain, t0 + Math.min(0.02, dur * 0.25));
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(gain); gain.connect(ctx.destination);
+  osc.connect(gain); gain.connect(sfxOut || ctx.destination);
   osc.start(t0); osc.stop(t0 + dur + 0.02);
 }
 function noiseBurst(ctx, t0, dur, peakGain, filterHz) {
@@ -1306,7 +1411,7 @@ function noiseBurst(ctx, t0, dur, peakGain, filterHz) {
   gain.gain.setValueAtTime(0.0001, t0);
   gain.gain.exponentialRampToValueAtTime(peakGain, t0 + 0.008);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+  src.connect(filt); filt.connect(gain); gain.connect(sfxOut || ctx.destination);
   src.start(t0); src.stop(t0 + dur + 0.02);
 }
 var TOY_SFX = {
@@ -1367,8 +1472,7 @@ function playToySfx(toyId) {
   try {
     var ctx = ensureAudioCtx();
     if (ctx.state === 'suspended') ctx.resume();
-    var fn = TOY_SFX[toyId];
-    if (fn) fn(ctx, ctx.currentTime);
+    triggerToySfx(ctx, ctx.currentTime, toyId);
   } catch (e) { /* silent — sound is optional, never blocks activation */ }
 }
 
@@ -1604,6 +1708,7 @@ function renderItems() {
 
     targetArea.appendChild(btn);
   });
+  updateToyAvail();
   if (scanMode) refreshSwitchScanItems();
 }
 var suppressNextClick = false;
@@ -1974,6 +2079,46 @@ document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape' && !helpPanel.hidden) closeHelp();
 });
 
+/* ---- おもちゃの大きさ (ふつう / おおきい / とくに大きい) ----
+   保存先は既存の miru_hirogaru_settings の toySize 項目(新しいキーは作らない)。変更は即座にbodyのクラスへ反映
+   (再読み込み不要)。ボタンは通常の <button tabindex="0"> なので、設定パネル内の巡回対象収集
+   (buildScanItems: settingsPanel [tabindex="0"])にもキーボードのTabにも含まれる。 */
+var TOY_SIZE_LABEL = { normal: 'ふつう', large: 'おおきい', xlarge: 'とくに大きい' };
+var toySizeBtns = Array.from(document.querySelectorAll('.size-choice-btn'));
+// 高さの上限用: おもちゃ領域より上(見出し・レベル・メッセージ)の高さと下部の予約を差し引いた、使える高さをCSS変数へ渡す。
+function updateToyAvail() {
+  var appEl = document.getElementById('app');
+  var top = targetArea.getBoundingClientRect().top + (window.pageYOffset || 0);
+  var padB = parseFloat(getComputedStyle(appEl).paddingBottom) || 0;
+  var avail = Math.max(0, Math.floor(window.innerHeight - top - padB));
+  if (updateToyAvail.last !== avail) {
+    updateToyAvail.last = avail;
+    document.documentElement.style.setProperty('--mh-avail', avail + 'px');
+  }
+}
+function applyToySize(size) {
+  toySize = size;
+  document.body.classList.remove('mh-size-normal', 'mh-size-large', 'mh-size-xlarge');
+  document.body.classList.add('mh-size-' + size);
+  toySizeBtns.forEach(function(b) { b.setAttribute('aria-pressed', b.dataset.toySize === size ? 'true' : 'false'); });
+  updateToyAvail();
+}
+toySizeBtns.forEach(function(b) {
+  b.addEventListener('click', function() {
+    if (b.dataset.toySize === toySize) return;
+    applyToySize(b.dataset.toySize);
+    saveSettings();
+    donomanaAnnounce('おもちゃの大きさを『' + TOY_SIZE_LABEL[toySize] + '』にしました');
+  });
+});
+window.addEventListener('resize', updateToyAvail);
+window.addEventListener('orientationchange', updateToyAvail);
+if (window.ResizeObserver) {
+  var toyAvailRO = new ResizeObserver(updateToyAvail);
+  ['.app-header', '.level-row', '#softCompleteText'].forEach(function(sel) { var el = document.querySelector(sel); if (el) toyAvailRO.observe(el); });
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateToyAvail);
+
 var toggleSound = document.getElementById('toggleSound');
 toggleSound.addEventListener('change', function() { soundEnabled = toggleSound.checked; saveSettings(); });
 
@@ -2103,6 +2248,7 @@ document.getElementById('recordsConfirmCancel').addEventListener('click', functi
 ===================================================================== */
 loadSettings();
 toggleSound.checked = soundEnabled;
+applyToySize(toySize);
 
 // Gaze Accessibility Standard v1.0 §16: apply the loaded (or default) values to
 // every control's displayed state and to the underlying live effect. The
