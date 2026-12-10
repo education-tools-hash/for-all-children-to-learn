@@ -347,6 +347,61 @@
   #puzzleCollectStars span { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed #C8D2D0; display: inline-flex; align-items: center; justify-content: center; color: #F0B429; font-size: 1.05rem; line-height: 1; }
   #puzzleCollectStars span.made { border: 2px solid #F0B429; background: #FFF7DC; }
 
+  /* =====================================================================
+     かたちでつくろう: 1画面レイアウト(おてほん・下絵の盤面・ピース置き場をスクロールなしで見渡す)。
+     #playArea に .puzzle-play が付いている間(renderPuzzleTask が付け、resetPuzzleAreas が外す)だけ効く。
+     「かたち」「おおきさ」・パズル選択・完成画面・設定・ヘルプには届かない。DOM の並び順は変えず、
+     見た目の配置だけを CSS グリッドで入れ替える(スイッチスキャン・視線入力の候補順は DOM 順のまま)。
+     盤面の大きさは、画面の高さ(dvh)から「盤面より上と下にある固定の高さ」を引いた残りを
+     clamp(300px, 残り, 420px) で決める。画面の回転・ブラウザのバーの出入りには CSS が追従する。
+     数値の出どころ(いずれも実測): --pz-chrome は #playArea の上端までの高さ(≤800px は固定ボタン回避の76pxを含む)、
+     --pz-below は .app の下余白48px + 学習のきろく・設定ボタン(下に固定、48px+16px)に最後の段が重ならない逃げ。 */
+  #playArea.puzzle-play {
+    --pz-vh: 100vh;
+    --pz-sample: 160px;
+    --pz-chrome: 216px;
+    --pz-tray-h: clamp(100px, 18vh, 190px);
+    --pz-gap: 6px;
+    --pz-label: 18px;
+    --pz-below: 68px;
+    /* 縦積み(幅900px未満): 上段 = おてほん(ラベル込み)と戻るボタンの高い方 */
+    --pz-row1: max(44px, calc(var(--pz-sample) + 19px));
+    --pz-reserve: calc(var(--pz-chrome) + var(--pz-row1) + var(--pz-tray-h) + var(--pz-below) + var(--pz-gap) * 6 + var(--pz-label) * 2);
+    --pz-board: clamp(300px, calc(var(--pz-vh) - var(--pz-reserve)), 420px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "back sample" "blabel blabel" "board board" "tlabel tlabel" "tray tray";
+    column-gap: var(--dm-space-2,8px);
+    row-gap: var(--pz-gap);
+    padding-bottom: calc(var(--pz-below) - 48px);
+  }
+  @supports (height: 1dvh) {
+    #playArea.puzzle-play { --pz-vh: 100dvh; --pz-tray-h: clamp(100px, 18dvh, 190px); }
+  }
+  #playArea.puzzle-play > #puzzleBackBtn { grid-area: back; align-self: start; justify-self: start; margin: 0; line-height: 1.3; text-align: left; }
+  #playArea.puzzle-play > #puzzleSampleArea { grid-area: sample; margin: 0; align-self: start; }
+  #playArea.puzzle-play #puzzleSampleArea .tray-label { margin: 0 0 2px; line-height: 1.2; }
+  #playArea.puzzle-play > .tray-label { margin: 0; line-height: 1.2; min-height: var(--pz-label); }
+  #playArea.puzzle-play > #targetsTrayLabel { grid-area: blabel; }
+  #playArea.puzzle-play > #targetsTray { grid-area: board; }
+  #playArea.puzzle-play > #targetsTray + .tray-label { grid-area: tlabel; }
+  #playArea.puzzle-play > #shapesTray { grid-area: tray; }
+  #playArea.puzzle-play > #targetsTray.puzzle-board { width: var(--pz-board); max-width: 100%; margin: 0; justify-self: center; }
+  /* ピース置き場は最大2段。高さの予算(--pz-tray-h)の中で、ピースの大きさは fitPuzzleTray() が決める(押せる大きさ44pxは下回らない)。 */
+  #playArea.puzzle-play > #shapesTray.puzzle-tray-mode { gap: 6px 10px; margin: 0; min-height: var(--pz-tray-h); align-content: flex-start; }
+  @media (max-width: 800px) { #playArea.puzzle-play { --pz-chrome: 268px; } }
+  @media (max-width: 480px) { #playArea.puzzle-play { --pz-sample: 128px; } }
+  @media (min-width: 1024px) { #playArea.puzzle-play { --pz-sample: 176px; } }
+  /* 横に広い画面(900px以上): おてほんを盤面の左隣に置く。戻るボタンはその上。 */
+  @media (min-width: 900px) {
+    #playArea.puzzle-play {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "back blabel" "sample board" "tlabel tlabel" "tray tray";
+      --pz-reserve: calc(var(--pz-chrome) + 44px + var(--pz-tray-h) + var(--pz-below) + var(--pz-gap) * 4 + var(--pz-label));
+    }
+    #playArea.puzzle-play > #puzzleSampleArea { margin-right: var(--dm-space-3,12px); }
+  }
+
   #sessionCompleteArea, #recordsEmpty { text-align: center; padding: var(--dm-space-6,24px); }
   #sessionCompleteArea h2 { font-size: var(--dm-font-size-subheading,1.25rem); }
   .primary-btn { min-height: 48px; padding: var(--dm-space-3,12px) var(--dm-space-6,24px); border-radius: var(--dm-radius-pill,999px); border: none; background: var(--dm-color-primary,#00A99D); color: #fff; font-size: 1.0625rem; font-weight: 700; cursor: pointer; }
@@ -2187,6 +2242,7 @@ function renderPuzzleTask() {
   targetsTray.innerHTML = '';
   targetsTray.classList.add('puzzle-board');
   shapesTray.classList.add('puzzle-tray-mode');
+  playArea.classList.add('puzzle-play'); // 1画面レイアウト(CSS の .puzzle-play)。DOM の並びは変えない
   // KPD-1: 台紙の場面(見た目だけ)。遊んでいる間は CSS 側で白を重ねて薄く見せ、完成時に
   // onPuzzleComplete が .puzzle-done を付けて元の濃さに戻す。再描画のたびに外しておく。
   targetsTray.style.setProperty('--puzzle-scene', currentPatternId ? puzzleSceneCssUrl(currentPatternId) : 'none');
@@ -2255,7 +2311,54 @@ function renderPuzzleTask() {
     btn.addEventListener('lostpointercapture', onShapePointerLostCapture);
     shapesTray.appendChild(btn);
   });
+  fitPuzzleTray();
 }
+
+// ピース置き場を最大2段・高さの予算(--pz-tray-h)に収める。ピースの大きさは従来どおり
+// clamp(round(unit * w/26), 44, 132) で、unit を PUZZLE_TRAY_UNIT_PX(従来の大きさ)から必要なだけ
+// 下げる。押せる大きさ44pxは下回らない(2段・予算に収まらない場合は44pxを優先し、溢れた分はスクロール)。
+// 並べ方は flex-wrap の貪欲な折り返しと同じ計算で、DOM の並び順には触れない。
+function puzzlePieceBox(unit, s) {
+  return { w: clamp(Math.round(unit * (s.w / 26)), 44, 132), h: clamp(Math.round(unit * (s.h / 26)), 44, 132) };
+}
+function puzzleTrayPack(unit, shapes, width, gapX, gapY) {
+  var rows = 1, x = 0, rowH = 0, total = 0;
+  shapes.forEach(function(s) {
+    var b = puzzlePieceBox(unit, s);
+    if (x > 0 && x + gapX + b.w > width) { total += rowH + gapY; rows++; x = 0; rowH = 0; }
+    x += (x > 0 ? gapX : 0) + b.w;
+    rowH = Math.max(rowH, b.h);
+  });
+  return { rows: rows, height: total + rowH };
+}
+function fitPuzzleTray() {
+  if (!task || !playArea.classList.contains('puzzle-play') || !task.shapes) return;
+  var cs = getComputedStyle(shapesTray);
+  var width = shapesTray.clientWidth, budget = parseFloat(cs.minHeight) || 0;
+  if (!width) return;
+  var gapX = parseFloat(cs.columnGap) || 0, gapY = parseFloat(cs.rowGap) || 0;
+  var unit = PUZZLE_TRAY_UNIT_PX;
+  while (unit > 10) {
+    var pk = puzzleTrayPack(unit, task.shapes, width, gapX, gapY);
+    if (pk.rows <= 2 && pk.height <= budget) break;
+    unit--;
+  }
+  task.shapes.forEach(function(s) {
+    var btn = shapesTray.querySelector('.shape-btn[data-shape-id="' + s.id + '"]');
+    if (!btn) return;
+    var b = puzzlePieceBox(unit, s);
+    btn.style.width = b.w + 'px';
+    btn.style.height = b.h + 'px';
+  });
+}
+// 画面の回転・大きさの変化: 盤面の大きさ(CSS)が変わると、つかんでいる図形の大きさ・判定の基準がずれるので、
+// ドラッグ中ならそのドラッグを取り消す(task には何も書いていないので、つかみ直せばよい)。その後ピース置き場を合わせ直す。
+var fitPuzzleRaf = 0;
+window.addEventListener('resize', function() {
+  if (dragState && dragState.dragging) cancelActiveDrag();
+  if (fitPuzzleRaf) return;
+  fitPuzzleRaf = requestAnimationFrame(function() { fitPuzzleRaf = 0; fitPuzzleTray(); });
+});
 
 function renderProgress() {
   if (!session) { progressArea.hidden = true; return; }
@@ -2321,6 +2424,7 @@ function startLevel(n) {
 function resetPuzzleAreas() {
   targetsTray.innerHTML = '';
   targetsTray.classList.remove('puzzle-board', 'puzzle-done');
+  playArea.classList.remove('puzzle-play');
   shapesTray.innerHTML = '';
   shapesTray.classList.remove('puzzle-tray-mode');
   puzzleBackBtn.hidden = true;
