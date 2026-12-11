@@ -157,6 +157,19 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
   console.log('  sample 単発CSV rows:', JSON.stringify([rc[hIdx], dataRows[0], dataRows[1], dataRows[4]]));
   await tp.locator('#teacherToggle').click();
 
+  section('A3. とけい: 結果画面「問題別の詳細記録」表の「しゅるい」列(よむ/みつける/まぜまぜ)');
+  async function typeColumn() {
+    return tp.evaluate(() => [...document.querySelectorAll('#teacherDetail tbody tr')].map(tr => tr.children[2].textContent));
+  }
+  // まぜまぜ: 直前に完了したセット(section A)の表。画面の進行(types)と突き合わせる。
+  await tp.locator('#teacherToggle').click();
+  const mixedCol = await typeColumn();
+  const mixedExp = P.questions.map(q => q.type === 'set' ? 'みつける' : 'よむ');
+  check('まぜまぜ: しゅるい列が全8行 undefined でなく、よむ/みつける混在で各行が種類と一致', mixedCol.length === 8 && eq(mixedCol, mixedExp) && mixedCol.includes('よむ') && mixedCol.includes('みつける'), mixedCol);
+  check('まぜまぜ: 表の上の「モード：」表示は従来どおり', (await tp.evaluate(() => document.getElementById('teacherDetail').firstElementChild.textContent)).includes('モード：まぜまぜ'));
+  console.log('  sample 表(まぜまぜ) しゅるい列:', JSON.stringify(mixedCol));
+  await tp.locator('#teacherToggle').click();
+
   section('B. とけい: 教材内きろく表示 / CSV');
   await tp.evaluate(() => openRecordHistory());
   const rowsTxt = await tp.evaluate(() => [...document.querySelectorAll('#recordHistory .record-history-row')].map(r => ({ proc: !!r.querySelector('.record-process'), items: [...r.querySelectorAll('.record-process li')].map(li => li.textContent) })));
@@ -209,6 +222,37 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
   check('quiz reaches the final screen although localStorage.setItem throws', await tp.locator('#quizFinal').isVisible());
   await tp.evaluate(() => { Storage.prototype.setItem = window.__realSet; });
   check('stored log unchanged by the failed save (still 2)', (await tp.evaluate(() => JSON.parse(localStorage.getItem('tokei_log')).length)) === 2);
+
+  section('A4. とけい: 単独モード(よむ/みつける)の結果画面表 / 未知の種類値');
+  async function typeColumn() {
+    return tp.evaluate(() => [...document.querySelectorAll('#teacherDetail tbody tr')].map(tr => tr.children[2].textContent));
+  }
+  // よむ / みつける 単独モード: 全問を1回で正解して結果画面へ(保存はテスト用に塞がない=通常保存される)
+  async function playAllCorrect(mode) {
+    await tp.evaluate(m => { closeRecordHistory && 0; showSection(3); selectQuizMode(m); initQuiz(); }, mode);
+    for (let qi = 0; qi < 8; qi++) {
+      const cap = await tp.evaluate(() => window.__cap[window.__cap.length - 1]);
+      await tp.locator('#quizChoices .choice-btn').nth(cap.labels.indexOf(cap.correctLabel)).click();
+      if (qi < 7) await tp.locator('#nextBtn').click();
+    }
+    await tp.waitForSelector('#quizFinal', { state: 'visible', timeout: 5000 });
+    await tp.locator('#teacherToggle').click();
+    const col = await typeColumn();
+    const modeText = await tp.evaluate(() => document.getElementById('teacherDetail').firstElementChild.textContent);
+    await tp.locator('#teacherToggle').click();
+    return { col, modeText };
+  }
+  const readRes = await playAllCorrect('read');
+  check('よむモード: しゅるい列が全8行「よむ」(undefinedなし)', readRes.col.length === 8 && readRes.col.every(v => v === 'よむ'), readRes.col);
+  check('よむモード: 「モード：よむもんだい」は従来どおり', readRes.modeText.includes('モード：よむもんだい'));
+  const setRes = await playAllCorrect('set');
+  check('みつけるモード: しゅるい列が全8行「みつける」(undefinedなし)', setRes.col.length === 8 && setRes.col.every(v => v === 'みつける'), setRes.col);
+  check('みつけるモード: 「モード：みつけるもんだい」は従来どおり', setRes.modeText.includes('モード：みつけるもんだい'));
+  check('表のHTML全体に「undefined」が出ない', !(await tp.evaluate(() => document.getElementById('teacherDetail').innerHTML.includes('undefined'))));
+  // 未知の種類は undefined を出さず「—」
+  const unk = await tp.evaluate(() => { const t = quizState.types[0]; quizState.types[0] = 'bogus'; buildTeacherPanel(quizState.results.filter((r, i) => r === true && quizState.attempts[i] === 1).length); const v = document.querySelector('#teacherDetail tbody tr').children[2].textContent; quizState.types[0] = t; return v; });
+  check('未知の種類値は「—」(undefinedを出さない)', unk === '—', unk);
+  console.log('  sample 表(よむ/みつける) しゅるい列:', JSON.stringify([readRes.col.slice(0, 3), setRes.col.slice(0, 3)]));
 
   // ────────────────────────────────────────────────────────────
   section('E. しりとり: 正解 / はずれ / 罠で終了');
