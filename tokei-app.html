@@ -2531,7 +2531,7 @@ function exportResultCSV() {
     ['問題数', QUIZ_COUNT],
     ['正答率(1回目)', pct + '%'],
     [],
-    ['No.', '出題時刻', '結果(◯=1回目正解/△=やり直し/×=不正解)', '試行回数', '回答秒数'],
+    ['No.', '出題時刻', '結果(◯=1回目正解/△=やり直し/×=不正解)', '試行回数', '回答秒数', 'えらんだこたえ'],
   ];
   quizState.questions.forEach((q, i) => {
     const mm = String(q.m).padStart(2, '0');
@@ -2539,7 +2539,11 @@ function exportResultCSV() {
               : quizState.results[i] === true ? '△'
               : '×';
     const sec = quizState.times[i] > 0 ? quizState.times[i] : '';
-    rows.push([i + 1, `${q.h}:${mm}`, res, quizState.attempts[i], sec]);
+    // えらんだこたえ: 保存記録(payload.questions[].picks)と同じ値。選んだ順序を「→」でつなぎ、
+    // 記録は最初の5回まで。試行回数が5回を超える問題は末尾に「（ほか）」で省略を示す。
+    const picks = (quizState.picks && quizState.picks[i]) || [];
+    const pickText = picks.slice(0, 5).join('→') + (quizState.attempts[i] > 5 ? '（ほか）' : '');
+    rows.push([i + 1, `${q.h}:${mm}`, res, quizState.attempts[i], sec, pickText]);
   });
   const csv = donomanaRecordBuildCsv(rows);
 

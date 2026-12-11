@@ -134,6 +134,29 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
   check('legacy record untouched', eq(tlog[0], LEGACY_TOKEI));
   console.log('  sample questions[0..1]:', JSON.stringify(P.questions.slice(0, 2)));
 
+  section('A2. とけい: 結果画面の単発セッションCSV「えらんだこたえ」列');
+  await tp.locator('#teacherToggle').click();
+  const resultCsv = await readDownload(tp, () => tp.locator('.export-btn', { hasText: 'CSV書出' }).click());
+  const rc = parseCsv(resultCsv).filter(r => r.length > 0);
+  const hIdx = rc.findIndex(r => r[0] === 'No.');
+  check('単発CSV: 見出しは既存5列の末尾に「えらんだこたえ」', hIdx >= 0 && rc[hIdx].length === 6 && rc[hIdx][5] === 'えらんだこたえ' && rc[hIdx][4] === '回答秒数' && rc[hIdx][3] === '試行回数', rc[hIdx]);
+  const dataRows = rc.slice(hIdx + 1);
+  check('単発CSV: 8問ぶんの行', dataRows.length === 8, dataRows.length);
+  let csvOk = true; const csvDiffs = [];
+  dataRows.forEach((r, i) => {
+    const e = expected[i];
+    const want = e.picks.slice(0, 5).join('→') + (e.attempts > 5 ? '（ほか）' : '');
+    const ok = r.length === 6 && r[0] === String(i + 1) && r[3] === String(e.attempts) && r[5] === want;
+    if (!ok) { csvOk = false; csvDiffs.push({ i, r, want }); }
+  });
+  check('単発CSV: 全問で「えらんだこたえ」が画面で選んだ順序と一致(1回正解/やりなおし/6回以上の省略)', csvOk, csvDiffs);
+  check('単発CSV: 1回で正解した問題は選んだ答え1つだけ', dataRows[0][5] === expected[0].answer && !dataRows[0][5].includes('→'), dataRows[0]);
+  check('単発CSV: 試行8回のQ5は5つ＋「（ほか）」', dataRows[4][5].split('→').length === 5 && dataRows[4][5].endsWith('（ほか）'), dataRows[4]);
+  check('単発CSV: 保存記録のpicksと同じ値', P.questions.every((q, i) => dataRows[i][5].replace('（ほか）', '') === q.picks.join('→')));
+  check('単発CSV: 既存5列の値と順序は不変(No./出題時刻/結果記号/試行回数/回答秒数)', dataRows.every((r, i) => /^\d+:\d{2}$/.test(r[1]) && ['◯', '△', '×'].includes(r[2]) && (r[4] === '' || !isNaN(Number(r[4])))), dataRows[0]);
+  console.log('  sample 単発CSV rows:', JSON.stringify([rc[hIdx], dataRows[0], dataRows[1], dataRows[4]]));
+  await tp.locator('#teacherToggle').click();
+
   section('B. とけい: 教材内きろく表示 / CSV');
   await tp.evaluate(() => openRecordHistory());
   const rowsTxt = await tp.evaluate(() => [...document.querySelectorAll('#recordHistory .record-history-row')].map(r => ({ proc: !!r.querySelector('.record-process'), items: [...r.querySelectorAll('.record-process li')].map(li => li.textContent) })));
@@ -199,8 +222,14 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
     return sp.evaluate(() => ({ from: currentChar, n0: document.getElementById('name0').textContent, n1: document.getElementById('name1').textContent, ci: correctIdx, trap: isTrapQuestion }));
   }
   const exR = [];
-  async function answer(pickCorrect) {
-    const s = await state();
+  async function answer(pickCorrect, allowTrapEnd) {
+    let s = await state();
+    // 罠問題で「はずれ」を選ぶとゲームが終了する。罠終了を意図しない場面では、ランダムに
+    // 出た罠問題を非罠の問題へ出し直す(テストの安定化。アプリの挙動は変えない)。
+    if (!pickCorrect && !allowTrapEnd && s.trap) {
+      await sp.evaluate(() => { const r = Math.random; Math.random = () => 0.9; loadQuestion(); Math.random = r; });
+      s = await state();
+    }
     const idx = pickCorrect ? s.ci : 1 - s.ci;
     const names = [s.n0, s.n1];
     exR.push({ from: s.from, picked: names[idx], correct: names[s.ci], isCorrect: !!pickCorrect, trap: s.trap });
@@ -216,7 +245,7 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
   check('forced Q3 is a trap-question', (await state()).trap === true);
   await answer(true);  await sp.locator('#nextBtn').click();      // Q3 trap-question, correct pick
   await forceTrapQuestion('ら');
-  await answer(false);                                             // Q4 picks the ん-word -> game ends
+  await answer(false, true);                                       // Q4 picks the ん-word -> game ends
   await sp.waitForSelector('#gameover.show', { timeout: 6000 });
   await sp.waitForTimeout(300);
   let slog = await sp.evaluate(() => JSON.parse(localStorage.getItem('shiritori2_log')));
