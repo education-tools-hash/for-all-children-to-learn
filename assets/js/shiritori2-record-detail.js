@@ -62,13 +62,52 @@
 
   // entry: raw Foundation record({timestamp, activity, inputMethod,
   // schemaVersion, payload})。
+  // ────────────────────────────────────────────────────────────
+  //  問題ごとの過程(Phase LEARNING-RECORD-PROCESS-PILOT-1)
+  //  payload.rounds[]: {from, picked, correct, isCorrect, trap}。
+  //  旧記録にはこのフィールドが無く、その場合は過程行を一切出さない。
+  //  観察可能な事実のみ(能力・理解度の解釈文は含めない)。
+  // ────────────────────────────────────────────────────────────
+  var CSV_PROCESS_HEADER = 'もんだいごとのかてい';
+
+  function processRounds(p) {
+    if (!p || !Array.isArray(p.rounds)) return [];
+    return p.rounds.filter(function (r) {
+      return r && typeof r === 'object' && typeof r.from === 'string' && typeof r.picked === 'string' && r.picked !== '' && typeof r.correct === 'string';
+    });
+  }
+
+  function processLine(r) {
+    var head = r.from + ' → ' + r.picked;
+    if (r.isCorrect === true) {
+      return head + '（せいかい' + (r.trap === true ? '。「ん」でおわることばが えらびに あった問題' : '') + '）';
+    }
+    if (r.trap === true) {
+      return head + ' を選んだ（せいかいは ' + r.correct + '。「ん」でおわることばで しゅうりょう）';
+    }
+    return head + ' を選んだ（せいかいは ' + r.correct + '）';
+  }
+
+  // 教材内・共通詳細・CSVの3経路が共有する唯一の組み立て関数。
+  function getProcessRows(entry) {
+    if (!entry || typeof entry !== 'object') return [];
+    var p = (entry.payload && typeof entry.payload === 'object') ? entry.payload : {};
+    return processRounds(p).map(function (r, i) {
+      return { label: 'もんだい' + (i + 1), value: processLine(r) };
+    });
+  }
+
+  function processCsvText(entry) {
+    return getProcessRows(entry).map(function (r) { return r.label + ' ' + r.value; }).join(' ／ ');
+  }
+
   function getDetailRows(entry) {
     if (!entry || typeof entry !== 'object') return [];
     var p = (entry.payload && typeof entry.payload === 'object') ? entry.payload : {};
     var rows = [];
     pushIf(rows, 'もんすうモード', (typeof p.mode === 'number') ? (p.mode + 'もん') : null);
     pushIf(rows, 'けっか', outcomeLabel(p.outcome));
-    return rows;
+    return rows.concat(getProcessRows(entry));
   }
 
   // ────────────────────────────────────────────────────────────
@@ -76,7 +115,7 @@
   //  同一の9列・行内容）。
   // ────────────────────────────────────────────────────────────
 
-  var CSV_HEADER = ['日付', '時刻', 'もんすうモード', 'せいかい', 'もんだいすう', 'スコア', 'さいだいれんぞく', 'けっか', 'かかった時間(びょう)'];
+  var CSV_HEADER = ['日付', '時刻', 'もんすうモード', 'せいかい', 'もんだいすう', 'スコア', 'さいだいれんぞく', 'けっか', 'かかった時間(びょう)', CSV_PROCESS_HEADER];
 
   function formatCsvDateTime(timeValue) {
     try {
@@ -108,7 +147,8 @@
         (typeof p.score === 'number') ? p.score : '',
         (typeof p.maxStreak === 'number') ? p.maxStreak : '',
         OUTCOME_LABELS_CSV[p.outcome] || '',
-        (typeof p.durationSec === 'number') ? p.durationSec : ''
+        (typeof p.durationSec === 'number') ? p.durationSec : '',
+        processCsvText(entry)
       ]);
     });
     return rows;
@@ -119,6 +159,7 @@
     OUTCOME_LABELS_DISPLAY: OUTCOME_LABELS_DISPLAY,
     OUTCOME_LABELS_CSV: OUTCOME_LABELS_CSV,
     outcomeLabel: outcomeLabel,
+    getProcessRows: getProcessRows,
     getDetailRows: getDetailRows,
     CSV_HEADER: CSV_HEADER,
     formatCsvDateTime: formatCsvDateTime,

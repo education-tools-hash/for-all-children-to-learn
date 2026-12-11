@@ -59,21 +59,68 @@
 
   // entry: raw Foundation record({timestamp, activity, inputMethod,
   // schemaVersion, payload})。
+  // ────────────────────────────────────────────────────────────
+  //  問題ごとの過程(Phase LEARNING-RECORD-PROCESS-PILOT-1)
+  //  payload.questions[]: {h, m, type:'read'|'set', answer, picks[],
+  //  attempts, firstTry, timeSec}。旧記録にはこのフィールドが無く、
+  //  その場合は過程行を一切出さない(エラーにしない)。観察可能な事実のみ
+  //  を記述し、能力・理解度の解釈文は含めない。picksは最初の5回まで、
+  //  総試行回数はattemptsに別に残す。
+  // ────────────────────────────────────────────────────────────
+  var PROCESS_MAX_PICKS = 5;
+  var TYPE_LABELS = { read: 'よむ', set: 'みつける' };
+  var CSV_PROCESS_HEADER = 'もんだいごとのかてい';
+
+  function processQuestions(p) {
+    if (!p || !Array.isArray(p.questions)) return [];
+    return p.questions.filter(function (q) {
+      return q && typeof q === 'object' && typeof q.answer === 'string' && q.answer !== '' && Array.isArray(q.picks);
+    });
+  }
+
+  function processLine(q) {
+    var picks = q.picks.filter(function (v) { return typeof v === 'string' && v !== ''; });
+    var attempts = (typeof q.attempts === 'number' && q.attempts >= 1) ? Math.floor(q.attempts) : Math.max(1, picks.length);
+    if (attempts === 1) return q.answer + '：1回目で せいかい';
+    var wrong = picks.slice(0, attempts - 1);
+    var line = q.answer + '：' + wrong.join('、') + ' を選んで、やりなおして せいかい（' + attempts + '回目）';
+    if (attempts - 1 > wrong.length) line += '（選んだ答えの記録は最初の' + PROCESS_MAX_PICKS + '回まで）';
+    return line;
+  }
+
+  // 教材内・共通詳細・CSVの3経路が共有する唯一の組み立て関数。
+  function getProcessRows(entry) {
+    if (!entry || typeof entry !== 'object') return [];
+    var p = (entry.payload && typeof entry.payload === 'object') ? entry.payload : {};
+    var rows = [];
+    processQuestions(p).forEach(function (q, i) {
+      rows.push({
+        label: 'もんだい' + (i + 1) + '（' + (TYPE_LABELS[q.type] || '—') + '）',
+        value: processLine(q)
+      });
+    });
+    return rows;
+  }
+
+  function processCsvText(entry) {
+    return getProcessRows(entry).map(function (r) { return r.label + ' ' + r.value; }).join(' ／ ');
+  }
+
   function getDetailRows(entry) {
     if (!entry || typeof entry !== 'object') return [];
     var p = (entry.payload && typeof entry.payload === 'object') ? entry.payload : {};
     var rows = [];
     pushIf(rows, 'むずかしさ', difficultyLabel(p.difficulty));
     pushIf(rows, 'もんだいのしゅるい', modeLabel(p.mode));
-    return rows;
+    return rows.concat(getProcessRows(entry));
   }
 
   // ────────────────────────────────────────────────────────────
   //  CSV（tokei-app.html:1943-1961 exportRecordHistoryCSV()と完全に同一の
-  //  9列・行内容）。
+  //  9列・行内容）＋末尾に過程列を1列追加（計10列）。
   // ────────────────────────────────────────────────────────────
 
-  var CSV_HEADER = ['日付', '時刻', 'むずかしさ', 'もんだいのしゅるい', 'せいかい', 'もんだいすう', 'やりなおし', 'へいきんじかん(びょう)', 'かかった時間(びょう)'];
+  var CSV_HEADER = ['日付', '時刻', 'むずかしさ', 'もんだいのしゅるい', 'せいかい', 'もんだいすう', 'やりなおし', 'へいきんじかん(びょう)', 'かかった時間(びょう)', CSV_PROCESS_HEADER];
 
   function formatCsvDateTime(timeValue) {
     try {
@@ -105,7 +152,8 @@
         (typeof p.total === 'number') ? p.total : '',
         (typeof p.retried === 'number') ? p.retried : '',
         (typeof p.avgTimeSec === 'number') ? p.avgTimeSec : '',
-        (typeof p.durationSec === 'number') ? p.durationSec : ''
+        (typeof p.durationSec === 'number') ? p.durationSec : '',
+        processCsvText(entry)
       ]);
     });
     return rows;
@@ -117,6 +165,8 @@
     DIFFICULTY_LABELS: DIFFICULTY_LABELS,
     modeLabel: modeLabel,
     difficultyLabel: difficultyLabel,
+    PROCESS_MAX_PICKS: PROCESS_MAX_PICKS,
+    getProcessRows: getProcessRows,
     getDetailRows: getDetailRows,
     CSV_HEADER: CSV_HEADER,
     formatCsvDateTime: formatCsvDateTime,

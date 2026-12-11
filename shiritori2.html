@@ -512,14 +512,18 @@
   .record-modal h2 { font-size:1.15rem; margin:0 0 10px; color:#3A3A5C; }
   .record-modal-close-btn { display:block; width:100%; margin-top:16px; padding:12px; border:none; border-radius:50px; font-family:inherit; font-size:1rem; font-weight:900; color:#fff; cursor:pointer; background:linear-gradient(135deg,#FF6B9D,#e0507e); min-height:44px; }
   .record-history { max-height:40vh; overflow-y:auto; margin:6px 0; }
-  .record-history-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; border-bottom:1px solid #f0f0f5; }
+  .record-history-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; border-bottom:1px solid #f0f0f5; }
   .record-history-row:last-child { border-bottom:none; }
-  .record-history-main { display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline; font-size:0.85rem; color:#3A3A5C; }
+  .record-history-main { flex:1 1 0; min-width:0; display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline; font-size:0.85rem; color:#3A3A5C; }
   .record-history-date { font-weight:700; }
   .record-history-badge { color:#888; }
   .record-history-score { font-weight:900; color:#e0507e; }
   .record-history-del { flex-shrink:0; min-width:44px; min-height:44px; border:none; background:none; color:#c0392b; font-size:1.1rem; cursor:pointer; border-radius:50%; }
   .record-history-del:hover { background:rgba(192,57,43,0.1); }
+  .record-process { flex:0 0 100%; font-size:0.8rem; color:#3A3A5C; }
+  .record-process summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:#888; font-weight:700; }
+  .record-process ul { margin:0 0 6px; padding-left:1.2em; }
+  .record-process li { margin:2px 0; }
   .record-history-empty { text-align:center; color:#888; font-size:0.9rem; padding:20px 0; }
   .record-history-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
   .record-action-btn { flex:1; min-width:120px; min-height:44px; border-radius:50px; font-family:inherit; font-size:0.85rem; font-weight:700; cursor:pointer; padding:10px 14px; border:2px solid #eee; background:#fff; color:#e0507e; }
@@ -1526,6 +1530,8 @@ let correctCount = 0, maxStreak = 0, sessionStartTime = null, recordSaved = fals
 const RECORD_KEY = 'shiritori2_log';
 const RECORD_MAX = 200;
 let isTrapQuestion = false, trapWordShown = null;
+// 問題ごとの過程(Phase LEARNING-RECORD-PROCESS-PILOT-1)。choose()が1問につき1回だけ追加する。
+let roundLog = [];
 
 // ── アクセシビリティ設定 ──
 let speechRate = 1.0;
@@ -1810,6 +1816,11 @@ function choose(idx) {
   ];
   const isCorrect = (idx === correctIdx);
   const correctWord = shown[correctIdx];
+  // 過程記録: currentCharを更新する前(=この問題の開始時点)の文字で記録する。
+  // 罠の単語を選んで終了する問題もここで1問として残る。失敗しても進行は止めない。
+  try {
+    roundLog.push({ from: currentChar, picked: shown[idx].word, correct: correctWord.word, isCorrect: isCorrect, trap: isTrapQuestion === true });
+  } catch (e) {}
   const card = document.getElementById('card'+idx);
   const correctCard = document.getElementById('card'+correctIdx);
   const feedback = document.getElementById('feedback');
@@ -1910,7 +1921,7 @@ function showGameover() {
 function restartGame(n) {
   MAX_QUESTIONS = n || MAX_QUESTIONS;
   score = 0; streak = 0; questionsAnswered = 0; currentChar = 'い'; chain = []; usedWords = new Set();
-  correctCount = 0; maxStreak = 0; recordSaved = false; sessionStartTime = Date.now();
+  correctCount = 0; maxStreak = 0; recordSaved = false; sessionStartTime = Date.now(); roundLog = [];
   document.getElementById('scoreNum').textContent = 0;
   document.getElementById('streakNum').textContent = 0;
   document.getElementById('gameover').classList.remove('show');
@@ -2007,7 +2018,7 @@ document.addEventListener('webkitfullscreenchange', () => {
 
 function startGame(n) {
   MAX_QUESTIONS = n;
-  correctCount = 0; maxStreak = 0; recordSaved = false; sessionStartTime = Date.now();
+  correctCount = 0; maxStreak = 0; recordSaved = false; sessionStartTime = Date.now(); roundLog = [];
   document.getElementById('startScreen').style.display = 'none';
   document.getElementById('chainDisplay').style.display = 'block';
   document.getElementById('gameArea').style.display = 'block';
@@ -2038,11 +2049,16 @@ function saveShiritoriRecord(outcome) {
     maxStreak: maxStreak,
     chainLength: chain.length,
     outcome: outcome,
-    durationSec: durationSec
+    durationSec: durationSec,
+    rounds: roundLog.slice()
   };
   const entry = donomanaRecordCreate('shiritori2', 'quiz', null, payload);
   const log = donomanaRecordAddLog(RECORD_KEY, entry);
   if (log.length > RECORD_MAX) donomanaRecordWriteLog(RECORD_KEY, log.slice(log.length - RECORD_MAX));
+}
+
+function escRecordText(v) {
+  return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function renderShiritoriRecords() {
@@ -2061,6 +2077,13 @@ function renderShiritoriRecords() {
     const dateLabel = donomanaRecordFormatDateTime(rec.timestamp);
     const outcomeLabel = outcomeNames[p.outcome] || '—';
     const scoreLabel = (typeof p.correct === 'number' && typeof p.total === 'number') ? `${p.correct} / ${p.total} もん` : '—';
+    // 問題ごとの過程(旧記録にはroundsが無く、その場合は何も出さない)。
+    // 文言は共通「学習のきろく」と同じassets/js/shiritori2-record-detail.jsの関数から取得する。
+    const procRows = donomanaShiritori2RecordDetail.getProcessRows(rec);
+    const procHtml = procRows.length === 0 ? ''
+      : `<details class="record-process"><summary>もんだいごとの かてい（${procRows.length}もん）</summary><ul>`
+        + procRows.map(r => `<li>${escRecordText(r.label)}：${escRecordText(r.value)}</li>`).join('')
+        + `</ul></details>`;
     html += `<div class="record-history-row">`
       + `<div class="record-history-main">`
       + `<span class="record-history-date">${dateLabel}</span>`
@@ -2068,6 +2091,7 @@ function renderShiritoriRecords() {
       + `<span class="record-history-score">${scoreLabel}</span>`
       + `</div>`
       + `<button class="record-history-del" onclick="deleteShiritoriRecord(${i})" aria-label="このきろくを削除">✕</button>`
+      + procHtml
       + `</div>`;
   }
   container.innerHTML = html;

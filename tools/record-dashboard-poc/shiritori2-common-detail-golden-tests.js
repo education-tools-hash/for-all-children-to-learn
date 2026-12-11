@@ -112,12 +112,13 @@ section('4. CSV Parity — getCsvActions(), exact 9-column shape (App-local CSV 
   check('getCsvActions returns exactly 1 action', actions.length === 1, actions.length);
   const rawAll = Object.keys(FIXTURES).map(k => FIXTURES[k]);
   const rows = actions[0].buildRows(rawAll);
-  check('CSV header has exactly 9 columns', rows[0].length === 9, rows[0]);
-  check('CSV header matches App-local header exactly', JSON.stringify(rows[0]) === JSON.stringify(['日付', '時刻', 'もんすうモード', 'せいかい', 'もんだいすう', 'スコア', 'さいだいれんぞく', 'けっか', 'かかった時間(びょう)']), rows[0]);
+  // 過程記録Phase: 既存9列は不変、末尾に過程列を1列追加(計10列)。
+  check('CSV header has the 9 existing columns + 1 trailing process column', rows[0].length === 10, rows[0]);
+  check('CSV header matches App-local header exactly', JSON.stringify(rows[0]) === JSON.stringify(['日付', '時刻', 'もんすうモード', 'せいかい', 'もんだいすう', 'スコア', 'さいだいれんぞく', 'けっか', 'かかった時間(びょう)', 'もんだいごとのかてい']), rows[0]);
   check('CSV has 1 data row per fixture', rows.length - 1 === Object.keys(FIXTURES).length, rows.length - 1);
 
   const completedIdx = 1 + Object.keys(FIXTURES).indexOf('completed_10');
-  check('completed_10 CSV row: 10,9,10,90,7,クリア,45', JSON.stringify(rows[completedIdx].slice(2)) === JSON.stringify([10, 9, 10, 90, 7, 'クリア', 45]), rows[completedIdx]);
+  check('completed_10 CSV row: 10,9,10,90,7,クリア,45', JSON.stringify(rows[completedIdx].slice(2, 9)) === JSON.stringify([10, 9, 10, 90, 7, 'クリア', 45]) && rows[completedIdx][9] === '', rows[completedIdx]);
   const trapIdx = 1 + Object.keys(FIXTURES).indexOf('trap_5');
   check('trap_5 CSV row: けっか = んでおわった (no space, matches App-local CSV exactly, distinct from display label)', rows[trapIdx][7] === 'んでおわった', rows[trapIdx]);
 

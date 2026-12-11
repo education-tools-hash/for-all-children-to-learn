@@ -127,14 +127,18 @@
   .record-history-open-btn { display:block; margin:6px auto 12px; background:none; border:2px solid #dfe6e9; color:#636e72; border-radius:50px; padding:8px 16px; font-family:inherit; font-size:0.85rem; font-weight:700; cursor:pointer; min-height:44px; }
   .record-history-open-btn:hover { border-color:#74b9ff; color:#74b9ff; }
   .record-history { max-height:40vh; overflow-y:auto; margin:6px 0; }
-  .record-history-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; border-bottom:1px solid #edf1f0; }
+  .record-history-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; border-bottom:1px solid #edf1f0; }
   .record-history-row:last-child { border-bottom:none; }
-  .record-history-main { display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline; font-size:0.85rem; color:#3B4A54; }
+  .record-history-main { flex:1 1 0; min-width:0; display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline; font-size:0.85rem; color:#3B4A54; }
   .record-history-date { font-weight:700; }
   .record-history-badge { color:#636e72; }
   .record-history-score { font-weight:900; color:#00857B; }
   .record-history-del { flex-shrink:0; min-width:44px; min-height:44px; border:none; background:none; color:#c0392b; font-size:1.1rem; cursor:pointer; border-radius:50%; }
   .record-history-del:hover { background:rgba(192,57,43,0.1); }
+  .record-process { flex:0 0 100%; font-size:0.8rem; color:#3B4A54; }
+  .record-process summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:#636e72; font-weight:700; }
+  .record-process ul { margin:0 0 6px; padding-left:1.2em; }
+  .record-process li { margin:2px 0; }
   .record-history-empty { text-align:center; color:#636e72; font-size:0.9rem; padding:20px 0; }
   .record-history-actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
   .record-action-btn { flex:1; min-width:120px; min-height:44px; border-radius:50px; font-family:inherit; font-size:0.85rem; font-weight:700; cursor:pointer; padding:10px 14px; border:2px solid #dfe6e9; background:#fff; color:#00857B; }
@@ -1958,6 +1962,24 @@ document.addEventListener('keydown', function (e) {
 // showQuizFinal()に到達しないため記録されない(仕様)。inputMethodは
 // hiragana-learn方式(実際の入力方式を確実に判別するコードが存在しない
 // ため、推測を避けフィールド自体を持たない)を踏襲しnullを渡す。
+// 問題ごとの過程(Phase LEARNING-RECORD-PROCESS-PILOT-1)。教材固定の出題と選択のみ
+// (自由入力なし)。timesは現行の意味のまま(再挑戦後の正解で上書きしない)。
+// 失敗しても既存の集計値の保存を妨げないよう、空配列にフォールバックする。
+function buildQuizProcessRecord() {
+  try {
+    return quizState.questions.map((q, i) => ({
+      h: q.h,
+      m: q.m,
+      type: quizState.types[i] === 'setClock' ? 'set' : 'read',
+      answer: fmtTime(q.h, q.m),
+      picks: (quizState.picks[i] || []).slice(0, 5),
+      attempts: quizState.attempts[i],
+      firstTry: quizState.results[i] === true && quizState.attempts[i] === 1,
+      timeSec: quizState.times[i] > 0 ? quizState.times[i] : null
+    }));
+  } catch (e) { return []; }
+}
+
 function saveQuizSessionRecord(correct, retried, avgTimeSecNum) {
   const durationSec = Math.round((Date.now() - quizState.sessionStart) / 100) / 10;
   const entry = donomanaRecordCreate('tokei-app', 'quiz', null, {
@@ -1967,12 +1989,17 @@ function saveQuizSessionRecord(correct, retried, avgTimeSecNum) {
     correct: correct,
     retried: retried,
     avgTimeSec: (typeof avgTimeSecNum === 'number') ? avgTimeSecNum : null,
-    durationSec: durationSec
+    durationSec: durationSec,
+    questions: buildQuizProcessRecord()
   });
   const log = donomanaRecordAddLog('tokei_log', entry);
   // セット単位の記録のため増加は緩やか。念のため上限のみ設ける(件数上限は
   // RECOMMENDED、Standard §19)。
   if (log.length > 200) donomanaRecordWriteLog('tokei_log', log.slice(log.length - 200));
+}
+
+function escRecordText(v) {
+  return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function renderRecordHistory() {
@@ -1993,6 +2020,13 @@ function renderRecordHistory() {
     const diffLabel = diffNames[p.difficulty] || '—';
     const modeLabel = modeNames[p.mode] || '—';
     const scoreLabel = (typeof p.correct === 'number' && typeof p.total === 'number') ? `${p.correct} / ${p.total} もん` : '—';
+    // 問題ごとの過程(旧記録にはquestionsが無く、その場合は何も出さない)。
+    // 文言は共通「学習のきろく」と同じassets/js/tokei-record-detail.jsの関数から取得する。
+    const procRows = donomanaTokeiRecordDetail.getProcessRows(rec);
+    const procHtml = procRows.length === 0 ? ''
+      : `<details class="record-process"><summary>もんだいごとの かてい（${procRows.length}もん）</summary><ul>`
+        + procRows.map(r => `<li>${escRecordText(r.label)}：${escRecordText(r.value)}</li>`).join('')
+        + `</ul></details>`;
     html += `<div class="record-history-row">`
       + `<div class="record-history-main">`
       + `<span class="record-history-date">${dateLabel}</span>`
@@ -2000,6 +2034,7 @@ function renderRecordHistory() {
       + `<span class="record-history-score">${scoreLabel}</span>`
       + `</div>`
       + `<button class="record-history-del" onclick="deleteRecordEntry(${i})" aria-label="このきろくを削除">✕</button>`
+      + procHtml
       + `</div>`;
   }
   container.innerHTML = html;
@@ -2079,7 +2114,7 @@ function initQuiz() {
   else if (quizMode==='set') types=Array(QUIZ_COUNT).fill('setClock');
   else types=questions.map((_,i)=>i%2===0?'readClock':'setClock');
 
-  quizState = { questions, types, current:0, results:Array(QUIZ_COUNT).fill(null), answered:false, attempts:Array(QUIZ_COUNT).fill(0), times:Array(QUIZ_COUNT).fill(0), startTime:0, sessionStart:Date.now() };
+  quizState = { questions, types, current:0, results:Array(QUIZ_COUNT).fill(null), answered:false, attempts:Array(QUIZ_COUNT).fill(0), times:Array(QUIZ_COUNT).fill(0), picks:Array.from({length:QUIZ_COUNT},()=>[]), startTime:0, sessionStart:Date.now() };
   renderQuizProgress(); loadQuizQuestion();
 }
 
@@ -2172,8 +2207,8 @@ function renderChoiceButtons(choices, correctAnswer, mode) {
       const cvs=document.createElement('canvas');
       btn.appendChild(cvs);
       const key=`${c.h}:${c.m}`;
-      btn.onclick=()=>{ if(!quizState.answered) handleQuizAnswer(btn,key===correctAnswer,area); };
-      btn.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&!quizState.answered){e.preventDefault();handleQuizAnswer(btn,key===correctAnswer,area);} });
+      btn.onclick=()=>{ if(!quizState.answered) handleQuizAnswer(btn,key===correctAnswer,area,fmtTime(c.h,c.m)); };
+      btn.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&!quizState.answered){e.preventDefault();handleQuizAnswer(btn,key===correctAnswer,area,fmtTime(c.h,c.m));} });
       area.appendChild(btn);
       const {hourDeg,minDeg}=timeToAngles(c.h,c.m);
       setTimeout(()=>drawClock(hiDPICtx(cvs,110),110,hourDeg,minDeg),0);
@@ -2182,17 +2217,23 @@ function renderChoiceButtons(choices, correctAnswer, mode) {
     choices.forEach(c=>{
       const btn=document.createElement('button');
       btn.className='choice-btn'; btn.textContent=c;
-      btn.onclick=()=>{ if(!quizState.answered) handleQuizAnswer(btn,c===correctAnswer,area); };
-      btn.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&!quizState.answered){e.preventDefault();handleQuizAnswer(btn,c===correctAnswer,area);} });
+      btn.onclick=()=>{ if(!quizState.answered) handleQuizAnswer(btn,c===correctAnswer,area,c); };
+      btn.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter')&&!quizState.answered){e.preventDefault();handleQuizAnswer(btn,c===correctAnswer,area,c);} });
       area.appendChild(btn);
     });
   }
   quizScanBtns = [...area.querySelectorAll('.choice-btn')];
 }
 
-function handleQuizAnswer(btn, isCorrect, area) {
+function handleQuizAnswer(btn, isCorrect, area, pickedLabel) {
   quizState.answered=true;
   quizState.attempts[quizState.current]++;
+  // 過程記録: 選んだ答え(時刻の表示文字列)を最初の5回まで保持する。総試行回数は
+  // attemptsに別に残る。記録の追加が失敗しても教材の進行は止めない。
+  try {
+    const ps = quizState.picks && quizState.picks[quizState.current];
+    if (Array.isArray(ps) && typeof pickedLabel === 'string' && ps.length < 5) ps.push(pickedLabel);
+  } catch (e) {}
   const fb=document.getElementById('quizFeedback');
   if (isCorrect) {
     // 初回正解時のみ時間を記録(再挑戦後の正解は時間カウントしない)
