@@ -484,6 +484,9 @@ body.high-contrast .vs-score-row.rank1{background:#332200;}
   border-bottom:1px solid var(--surface2);}
 .record-history-row:last-child{border-bottom:none;}
 .record-history-main{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline;font-size:.85em;color:var(--text);}
+.record-history-content{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;}
+.record-process{font-size:.78em;line-height:1.6;color:var(--text-muted);background:var(--surface2);border-radius:8px;padding:5px 9px;margin:2px 0;word-break:break-word;}
+.record-process-title{font-weight:700;margin-bottom:1px;}
 .record-history-date{font-weight:700;}
 .record-history-badge{color:var(--text-muted);}
 .record-history-score{font-weight:900;color:var(--primary-dark);}
@@ -1647,6 +1650,8 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-A: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/matching-record-detail.js"></script>
 <script>
 /* ── DB ── */
 const DB='matching3',VER=1,ST='sets';
@@ -1843,6 +1848,9 @@ let allSets=[],selSetId='__default__',selLevel=null;
 let curLevel=null,gameCards=[],flipped=[],matched=0,moves=0;
 let timerIv=null,secs=0,locked=false,soundOn=true;
 let recordSaved=false;
+// 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-A): 手ごとの記録。保存時にだけ読み、画面・判定には使わない。
+let moveLog=[],moveLogOmitted=0;
+const MOVES_DETAIL_MAX=60;
 const RECORD_KEY='matching_log';
 const RECORD_MAX=200;
 let scanMode=false,scanIdx=0,scanIv=null,scanMs=1200,audioCtx=null;
@@ -1957,7 +1965,7 @@ function startGame(){
     $('vs-bar').classList.remove('show');
   }
 
-  flipped=[];matched=0;moves=0;locked=false;updateStats();startTimer();
+  flipped=[];matched=0;moves=0;locked=false;moveLog=[];moveLogOmitted=0;updateStats();startTimer();
 
   const selected=shuffle([...set.cards]).slice(0,pairs);
   if(mode==='read-kanji'){
@@ -2027,6 +2035,7 @@ function checkMatch(){
   locked=true;const[a,b]=flipped;
   const ca=gameCards[a.idx],cb=gameCards[b.idx];
   const isMatch=ca._pid===cb._pid&&(ca._side==='same'?a.idx!==b.idx:ca._side!==cb._side);
+  try{recordMove(ca,cb,isMatch);}catch(e){/* 過程記録の失敗でゲームを止めない */}
   if(isMatch){
     matched++;a.el.classList.add('matched');b.el.classList.add('matched');
     updateStats();playSound('match');
@@ -2056,6 +2065,19 @@ function checkMatch(){
       },400);
     });
   }
+}
+
+// 1手(めくった2枚)の過程を記録する。カスタムセットのカード名・プレイヤー名は自由入力のため保存しない
+// (カスタムセットはペア番号のみ、対戦はプレイヤー番号のみ)。上限を超えた手は件数だけ残す。
+function recordMove(ca,cb,isMatch){
+  if(moveLog.length>=MOVES_DETAIL_MAX){moveLogOmitted++;return;}
+  const custom=selSetId!=='__default__';
+  const mode=getSet(selSetId)?.displayMode||'img-text';
+  const t=c=>custom?c._pid:getSpeak(c,mode);
+  const m={pair:ca._pid,result:isMatch?'match':'miss',cards:[t(ca),t(cb)]};
+  if(!isMatch)m.pair2=cb._pid;
+  if(vsMode)m.player=vsCur+1;
+  moveLog.push(m);
 }
 
 function updateStats(){$('s-moves').textContent=moves;$('s-pairs').textContent=`${matched}/${LEVELS[curLevel]?.pairs||0}`;}
@@ -2170,8 +2192,9 @@ function saveMatchRecord(mode,extra){
     displayMode:(set&&set.displayMode)||'img-text',
     usedCustomSet:selSetId!=='__default__',
     moves:moves,
-    durationSec:secs
-  },extra);
+    durationSec:secs,
+    movesDetail:moveLog.slice()
+  },moveLogOmitted>0?{movesDetailOmitted:moveLogOmitted}:{},extra);
   const entry=donomanaRecordCreate('matching-app','match-'+mode,null,payload);
   const log=donomanaRecordAddLog(RECORD_KEY,entry);
   if(log.length>RECORD_MAX)donomanaRecordWriteLog(RECORD_KEY,log.slice(log.length-RECORD_MAX));
@@ -2195,11 +2218,23 @@ function renderMatchRecords(){
     const detail=p.mode==='vs'
       ?`${p.playerCount||'?'}にん・${fmtTime(p.durationSec||0)}`
       :`${(typeof p.moves==='number')?p.moves+'かい':'—'}・${fmtTime(p.durationSec||0)}`;
+    let procHtml='';
+    if(typeof donomanaMatchingRecordDetail!=='undefined'){
+      const procRows=donomanaMatchingRecordDetail.getProcessRows(rec);
+      if(procRows.length>0){
+        procHtml=`<div class="record-process"><div class="record-process-title">もんだいごとの かてい</div>`
+          +procRows.map(r=>`<div class="record-process-row">${esc(r.label)} ${esc(r.value)}</div>`).join('')
+          +`</div>`;
+      }
+    }
     html+=`<div class="record-history-row">`
+      +`<div class="record-history-content">`
       +`<div class="record-history-main">`
       +`<span class="record-history-date">${dateLabel}</span>`
       +`<span class="record-history-badge">${modeLabel}・${lvlLabel}</span>`
       +`<span class="record-history-score">${detail}</span>`
+      +`</div>`
+      +procHtml
       +`</div>`
       +`<button class="record-history-del" onclick="deleteMatchRecord(${i})" aria-label="このきろくを削除">✕</button>`
       +`</div>`;
@@ -2226,7 +2261,7 @@ function exportMatchRecordsCSV(){
   const log=donomanaRecordReadLog(RECORD_KEY);
   const lvlNames={easy:'かんたん',normal:'ふつう',hard:'むずかしい'};
   const modeNames={solo:'ひとりで',vs:'たいせん'};
-  const rows=[['日付','時刻','モード','むずかしさ','ペア数','かいすう','にんずう','かかった時間(びょう)','オリジナルセット']];
+  const rows=[['日付','時刻','モード','むずかしさ','ペア数','かいすう','にんずう','かかった時間(びょう)','オリジナルセット','もんだいごとのかてい']];
   (Array.isArray(log)?log:[]).forEach(rec=>{
     const p=(rec&&rec.payload)||{};
     const dt=donomanaRecordFormatCsvDateTime(rec&&rec.timestamp);
@@ -2238,7 +2273,8 @@ function exportMatchRecordsCSV(){
       (typeof p.moves==='number')?p.moves:'',
       (typeof p.playerCount==='number')?p.playerCount:'',
       (typeof p.durationSec==='number')?p.durationSec:'',
-      p.usedCustomSet?'はい':'いいえ'
+      p.usedCustomSet?'はい':'いいえ',
+      (typeof donomanaMatchingRecordDetail!=='undefined')?donomanaMatchingRecordDetail.processCsvText(rec):''
     ]);
   });
   const csv=donomanaRecordBuildCsv(rows);

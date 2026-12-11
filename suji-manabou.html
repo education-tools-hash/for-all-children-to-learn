@@ -1467,6 +1467,8 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-A: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/suji-record-detail.js"></script>
 <script>
 // =====================================================================
 // DATA: 数字 1〜20
@@ -2221,6 +2223,11 @@ setTraceNum(1);
 // =====================================================================
 let matchDifficulty = 1; // 1: 1-5, 2: 1-10, 3: 11-20
 let matchSelected = null;
+// 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-A): 数字ごとの試行回数と、間違えて組み合わせた個数のkey。
+// 子ども向け画面・判定には一切使わない(保存時にだけ読む)。
+let matchAttempts = {};   // { '3': { misses: ['5','2'], missCount: 2 } }
+let matchSolvedPairs = []; // 正解した順の { num, attempts, wrongWith[] }
+const MATCH_PROCESS_MAX_WRONG = 5;
 let matchSelectedType = null;
 let showMiniIllust = (localStorage.getItem('suji_matchIllust') !== '0'); // 既定はON
 
@@ -2309,6 +2316,8 @@ function buildMatch() {
   document.getElementById('matchComplete').classList.remove('show');
   matchSelected = null;
   matchSelectedType = null;
+  matchAttempts = {};
+  matchSolvedPairs = [];
 
   // 難易度に応じた数字セットを準備
   let pool;
@@ -2408,6 +2417,10 @@ function matchClick(el, key, type) {
   if (matchSelectedType !== type) {
     if (matchSelected.dataset.key === key) {
       // 正解
+      try {
+        const rec = matchAttempts[key] || { misses: [], missCount: 0 };
+        matchSolvedPairs.push({ num: parseInt(key, 10), attempts: rec.missCount + 1, wrongWith: rec.misses.slice(0, MATCH_PROCESS_MAX_WRONG) });
+      } catch (e) { /* 過程記録の失敗で教材の動作を止めない */ }
       el.classList.add('matched');
       matchSelected.classList.add('matched');
       el.classList.remove('selected');
@@ -2421,10 +2434,18 @@ function matchClick(el, key, type) {
         document.getElementById('matchComplete').classList.add('show');
         bigCelebrate();
         setTimeout(() => speak('ぜんぶ せいかい！ すごい！'), 200);
-        addLog('match', { difficulty: matchDifficulty });
+        addLog('match', { difficulty: matchDifficulty, pairs: matchSolvedPairs.slice() });
       }
     } else {
       // 不正解
+      try {
+        // 数字カードの数と、間違えて選んだ個数カードのkeyを記録する(どの数・どの組み合わせでつまずいたか)
+        const numKey = (type === 'number') ? key : matchSelected.dataset.key;
+        const visKey = (type === 'number') ? matchSelected.dataset.key : key;
+        const rec = matchAttempts[numKey] || (matchAttempts[numKey] = { misses: [], missCount: 0 });
+        rec.missCount++;
+        if (rec.misses.length < MATCH_PROCESS_MAX_WRONG) rec.misses.push(visKey);
+      } catch (e) { /* 過程記録の失敗で教材の動作を止めない */ }
       el.classList.add('wrong-flash');
       matchSelected.classList.add('wrong-flash');
       const prev = matchSelected;
@@ -2516,6 +2537,10 @@ function addLog(type, data) {
   if (rec && rec.classList.contains('active')) updateRecordView();
 }
 
+function escapeHtmlProc(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function updateRecordView() {
   var traceSet = new Set();
   var matchClears = 0;
@@ -2544,22 +2569,34 @@ function updateRecordView() {
       var diffLabel = entry.data.difficulty === 1 ? '１〜５' : (entry.data.difficulty === 2 ? '１〜１０' : '１１〜２０');
       detail = 'マッチング (' + diffLabel + ') クリア 🎉';
     }
-    html2 += '<div style="padding:5px 6px;border-bottom:1px solid #F0F0F0;display:flex;align-items:center;gap:6px;">'
+    var procHtml = '';
+    if (typeof donomanaSujiRecordDetail !== 'undefined') {
+      var procRows = donomanaSujiRecordDetail.getProcessRows(entry);
+      if (procRows.length > 0) {
+        procHtml = '<div class="proc-rows" style="margin:2px 0 6px 18px;padding:6px 10px;background:#fff;border-radius:8px;border:1px solid #E8E8E8;font-size:0.78rem;line-height:1.6;color:#555">'
+          + '<div style="font-weight:700;color:#888;margin-bottom:2px">もんだいごとの かてい</div>'
+          + procRows.map(function (r) { return '<div class="proc-row">' + escapeHtmlProc(r.label) + ' ' + escapeHtmlProc(r.value) + '</div>'; }).join('')
+          + '</div>';
+      }
+    }
+    html2 += '<div style="padding:5px 6px;border-bottom:1px solid #F0F0F0;">'
+      + '<div style="display:flex;align-items:center;gap:6px;">'
       + '<span style="color:#bbb;font-size:0.75rem;white-space:nowrap">' + entry.time + '</span>'
-      + icon + ' ' + detail + '</div>';
+      + icon + ' ' + detail + '</div>' + procHtml + '</div>';
   });
   logEl.innerHTML = html2;
 }
 
 function downloadCSV() {
-  var rows = [["日付","時刻","種類","すうじ","くわしく"]];
+  var rows = [["日付","時刻","種類","すうじ","くわしく","もんだいごとのかてい"]];
   learningLog.forEach(function(entry) {
     var dt = donomanaRecordFormatCsvDateTime(entry.time);
     if (entry.type === "trace") {
-      rows.push([dt.date,dt.time,"なぞり",entry.data.num,"○"]);
+      rows.push([dt.date,dt.time,"なぞり",entry.data.num,"○",""]);
     } else if (entry.type === "match") {
       var diffLabel = entry.data.difficulty === 1 ? '1-5' : (entry.data.difficulty === 2 ? '1-10' : '11-20');
-      rows.push([dt.date,dt.time,"マッチング","",diffLabel + " クリア"]);
+      rows.push([dt.date,dt.time,"マッチング","",diffLabel + " クリア",
+        (typeof donomanaSujiRecordDetail !== 'undefined') ? donomanaSujiRecordDetail.processCsvText(entry) : ""]);
     }
   });
   var lines = rows.map(function(r) {

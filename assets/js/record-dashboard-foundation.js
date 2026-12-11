@@ -258,6 +258,24 @@
         inputMethod: (typeof r.inputMethod === 'string') ? r.inputMethod : null,
         hasMedia: false
       };
+    },
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-A): 実体はassets/js/register-record-detail.js
+    // (App-localの「きろく」と共有、文言の二重実装禁止)。既存metricsと重複する行は追加しない。
+    getDetails: function (e) {
+      return (typeof donomanaRegisterRecordDetail !== 'undefined') ? donomanaRegisterRecordDetail.getDetailRows(e) : [];
+    },
+    // CSV Parity。App-localの「CSVで書き出す」と同じ7列＋末尾に過程列(計8列)。
+    getCsvActions: function () {
+      if (typeof donomanaRegisterRecordDetail === 'undefined') return [];
+      var D = donomanaRegisterRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 レジのきろくをCSVで保存',
+          filenamePrefix: 'register-app-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
     }
   });
 
@@ -365,6 +383,24 @@
         inputMethod: (typeof r.inputMethod === 'string') ? r.inputMethod : null,
         hasMedia: false
       };
+    },
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-A): 実体はassets/js/matching-record-detail.js
+    // (App-localの「きろく」と共有、文言の二重実装禁止)。カスタムセットのカード名・プレイヤー名は保存されない。
+    getDetails: function (e) {
+      return (typeof donomanaMatchingRecordDetail !== 'undefined') ? donomanaMatchingRecordDetail.getDetailRows(e) : [];
+    },
+    // CSV Parity。App-localの「CSVで書き出す」と同じ9列＋末尾に過程列(計10列)。
+    getCsvActions: function () {
+      if (typeof donomanaMatchingRecordDetail === 'undefined') return [];
+      var D = donomanaMatchingRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 マッチングのきろくをCSVで保存',
+          filenamePrefix: 'matching-app-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
     }
   });
 
@@ -486,8 +522,8 @@
   });
 
   // hiragana-learn / katakana-app / suji-manabou は同じ {time,type,data} 形式。
-  function makeTraceQuizAdapter(appId, appName, storageKey, label) {
-    return {
+  function makeTraceQuizAdapter(appId, appName, storageKey, label, extra) {
+    var adapter = {
       appId: appId,
       appName: appName,
       category: '学習アプリ',
@@ -523,6 +559,10 @@
         };
       }
     };
+    // Phase LEARNING-RECORD-PROCESS-PHASE-A: 過程記録(getDetails/getCsvActions)を持つ教材だけが追加で渡す。
+    // 未指定の教材は従来どおりで挙動は変わらない。
+    if (extra) { Object.keys(extra).forEach(function (k) { adapter[k] = extra[k]; }); }
+    return adapter;
   }
   // hiragana-learn / katakana-appはLevel 2 Detail + Level 3 Canvas Trace
   // Visualization(Phase LEARNING-RECORD-TRACE-VISUALIZATION-PARITY-
@@ -638,7 +678,25 @@
   }
   registerAdapter(makeKanaAdapter('hiragana-learn', 'ひらがな まなぼう！', 'hiragana_log', 'ひらがな'));
   registerAdapter(makeKanaAdapter('katakana-app', 'カタカナ まなぼう！', 'katakana_log', 'カタカナ'));
-  registerAdapter(makeTraceQuizAdapter('suji-manabou', 'すうじ まなぼう！', 'suji_log', 'すうじ'));
+  // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-A): 実体はassets/js/suji-record-detail.js
+  // (App-localの「きろく」と共有、文言の二重実装禁止)。traceSample/richVisualizationは無し(従来どおり)。
+  registerAdapter(makeTraceQuizAdapter('suji-manabou', 'すうじ まなぼう！', 'suji_log', 'すうじ', {
+    getDetails: function (e) {
+      return (typeof donomanaSujiRecordDetail !== 'undefined') ? donomanaSujiRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaSujiRecordDetail === 'undefined') return [];
+      var D = donomanaSujiRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 すうじのきろくをCSVで保存',
+          filenamePrefix: 'suji-manabou-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    }
+  }));
 
   registerAdapter({
     appId: 'mitsukete-touch-app',
