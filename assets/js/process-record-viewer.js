@@ -1,0 +1,114 @@
+/*
+ * どのまな — 教材内「きろく」ビューア（Phase LEARNING-RECORD-PROCESS-PHASE-C）
+ *
+ * 記録の入口を持たない教材（じこくひょう・すごろく・カップゲーム）に、先生・支援者向けの
+ * 「📋 きろく」ボタンと、記録一覧＋過程行＋CSV保存のモーダルを足す共有部品。
+ * 過程行・CSVは各教材の *-record-detail.js（共通「学習のきろく」と同一モジュール）をそのまま使う。
+ * 子ども向けの遊び画面は変えない（ボタンは data-supporter-only、画面の隅の小さなボタン）。
+ *
+ * 使い方: donomanaProcessRecordViewer.mount({ key, mod, csvPrefix, offsetLeft })
+ *   key = 保存先localStorageキー、mod = *-record-detail.js のモジュール、csvPrefix = CSVのファイル名の頭。
+ * 前提: Learning Record Foundation(donomanaRecordReadLog / donomanaRecordBuildCsv)が先に読み込まれていること。
+ */
+(function (root) {
+  'use strict';
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function mount(opts) {
+    if (!opts || !opts.key || !opts.mod || typeof document === 'undefined') return null;
+    var mod = opts.mod;
+    var btn = el('button', { type: 'button', id: 'donomanaProcessRecordBtn', 'data-supporter-only': 'true', 'aria-haspopup': 'dialog', 'aria-label': 'きろくを見る（先生・支援者向け）' }, '📋 きろく');
+    btn.style.cssText = 'position:fixed;bottom:16px;left:' + (opts.offsetLeft || 168) + 'px;z-index:99997;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border:none;border-radius:999px;background:rgba(255,255,255,0.92);color:#00857B;font-family:inherit;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,0.2);cursor:pointer;';
+    var back = el('div', { id: 'donomanaProcessRecordModal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'donomanaProcessRecordTitle' });
+    back.hidden = true;
+    // display:flex が hidden 属性に勝って、見えない幕が画面全体のクリックをふさがないよう、表示は display で切り替える
+    back.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;padding:12px;';
+    var box = el('div');
+    box.style.cssText = 'background:#fff;color:#222;border-radius:16px;max-width:640px;width:100%;max-height:88vh;display:flex;flex-direction:column;font-family:inherit;';
+    var head = el('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid #ddd;';
+    var title = el('div', { id: 'donomanaProcessRecordTitle' }, opts.title || 'きろく');
+    title.style.cssText = 'font-weight:800;font-size:18px;';
+    var csv = el('button', { type: 'button', id: 'donomanaProcessRecordCsv' }, '📄 CSVで保存');
+    var close = el('button', { type: 'button', id: 'donomanaProcessRecordClose', 'aria-label': 'とじる' }, '✕ とじる');
+    [csv, close].forEach(function (b) { b.style.cssText = 'min-height:44px;padding:8px 14px;border:1px solid #00857B;border-radius:10px;background:#fff;color:#00857B;font-family:inherit;font-weight:700;cursor:pointer;'; });
+    var right = el('div'); right.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+    right.appendChild(csv); right.appendChild(close);
+    head.appendChild(title); head.appendChild(right);
+    var list = el('div', { id: 'donomanaProcessRecordList' });
+    list.style.cssText = 'overflow:auto;padding:8px 16px 16px;font-size:14px;line-height:1.6;';
+    box.appendChild(head); box.appendChild(list); back.appendChild(box);
+    document.body.appendChild(btn); document.body.appendChild(back);
+
+    function readLog() { try { var l = root.donomanaRecordReadLog(opts.key); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+    function render() {
+      list.innerHTML = '';
+      var log = readLog();
+      if (!log.length) { list.appendChild(el('div', null, 'まだきろくがありません')); csv.disabled = true; return; }
+      csv.disabled = false;
+      for (var i = log.length - 1; i >= 0; i--) {
+        var e = log[i];
+        if (!e || typeof e !== 'object') continue;
+        var card = el('div'); card.style.cssText = 'border-bottom:1px solid #eee;padding:10px 0;';
+        var when = '';
+        try { when = root.donomanaRecordFormatDateTime ? root.donomanaRecordFormatDateTime(e.timestamp) : String(e.timestamp || ''); } catch (x) { when = ''; }
+        var line = el('div', null, (when ? when + '　' : '') + mod.summaryText(e)); line.style.fontWeight = '700';
+        card.appendChild(line);
+        var rows = mod.getProcessRows(e);
+        if (rows.length) {
+          var h = el('div', null, mod.SECTION_TITLE); h.style.cssText = 'font-weight:700;margin-top:4px;color:#00857B;';
+          card.appendChild(h);
+          rows.forEach(function (r) { card.appendChild(el('div', { 'class': 'process-row' }, r.label + ' ' + r.value)); });
+        }
+        list.appendChild(card);
+      }
+    }
+    var lastFocus = null;
+    function open() { lastFocus = document.activeElement; render(); back.hidden = false; back.style.display = 'flex'; close.focus(); }
+    function shut() { back.hidden = true; back.style.display = 'none'; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+    btn.addEventListener('click', open);
+    close.addEventListener('click', shut);
+    back.addEventListener('click', function (ev) { if (ev.target === back) shut(); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !back.hidden) { ev.stopPropagation(); shut(); } }, true);
+    csv.addEventListener('click', function () {
+      var text = root.donomanaRecordBuildCsv(mod.buildDetailCsvRows(readLog()));
+      var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      var now = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      a.href = url; a.download = (opts.csvPrefix || 'kiroku') + '-' + now.getFullYear() + p(now.getMonth() + 1) + p(now.getDate()) + '_' + p(now.getHours()) + p(now.getMinutes()) + '.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+    return { open: open, close: shut, render: render };
+  }
+  // 記録の保存側: 「1セッション=1レコード」を、最後の回答まで同じレコードに追記して更新する。
+  // 画面を離れた・閉じた場合でも、そこまでの過程が残る(unloadイベントに頼らない)。保存に失敗しても遊びは止めない。
+  function createSessionSaver(o) {
+    var ts = null;
+    return {
+      save: function (payload) {
+        try {
+          var log = root.donomanaRecordReadLog(o.key);
+          if (!Array.isArray(log)) log = [];
+          var idx = -1;
+          if (ts) { for (var i = log.length - 1; i >= 0 && i >= log.length - 20; i--) { if (log[i] && log[i].timestamp === ts) { idx = i; break; } } }
+          if (idx >= 0) { log[idx].payload = payload; }
+          else {
+            var e = root.donomanaRecordCreate(o.appId, o.activity, null, payload);
+            ts = e.timestamp; log.push(e);
+            var max = o.max || 200;
+            if (log.length > max) log = log.slice(log.length - max);
+          }
+          root.donomanaRecordWriteLog(o.key, log);
+        } catch (err) { /* 記録の失敗は遊びの進行に影響させない */ }
+      },
+      reset: function () { ts = null; }
+    };
+  }
+  root.donomanaProcessRecordViewer = { mount: mount, createSessionSaver: createSessionSaver };
+})(typeof window !== 'undefined' ? window : this);

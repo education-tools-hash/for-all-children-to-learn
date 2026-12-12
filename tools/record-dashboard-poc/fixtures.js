@@ -120,6 +120,22 @@ var GOLDEN = {
     inputMethod: 'touch', schemaVersion: 1,
     payload: { result: 'completed', level: 'normal', shop: 'パンやさん', item: null, amount: 320, balanceBefore: 1000, balanceAfter: 680,
       shortfallRetries: 0, switchScan: false, gaze: false, amountRetries: 1, checkPractice: false, wrongShopShown: false, wrongShopPayAttempts: 0 }
+  },
+  // Phase C: じこくひょう・すごろく・カップゲーム(合成データ。自由入力は含まない)
+  'timetable-app': {
+    timestamp: '2026-12-01T01:00:00.000Z', appId: 'timetable-app', activity: 'timetable-quiz',
+    inputMethod: null, schemaVersion: 1,
+    payload: { mode: 'quiz', total: 2, correct: 1, questions: [{ question: 'もんだい', selected: 'A', correct: 'A', isCorrect: true, wrongCount: 0, hintStage: 0 }, { question: 'もんだい2', selected: 'B', correct: 'C', isCorrect: false, wrongCount: 1, hintStage: 0 }] }
+  },
+  'sugoroku-app': {
+    timestamp: '2026-12-01T02:00:00.000Z', appId: 'sugoroku-app', activity: 'sugoroku-game',
+    inputMethod: null, schemaVersion: 1,
+    payload: { cells: 20, players: 1, turnCount: 1, finished: false, durationSec: 5, turns: [{ n: 1, who: 1, dice: 3, from: 0, to: 3, event: null }] }
+  },
+  'cup_game': {
+    timestamp: '2026-12-01T03:00:00.000Z', appId: 'cup_game', activity: 'cup-game',
+    inputMethod: null, schemaVersion: 1,
+    payload: { cups: 3, total: 1, correct: 1, trials: [{ target: 1, selected: 1, isCorrect: true, responseTimeMs: 1200 }] }
   }
 };
 

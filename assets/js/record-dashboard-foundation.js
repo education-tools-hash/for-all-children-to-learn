@@ -243,6 +243,137 @@
     }
   });
 
+  // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-C): 記録を新設した教材。実体はassets/js/timetable-record-detail.js
+  // (App-localの「きろく」と共有、文言の二重実装禁止)。自由入力(カスタム予定・カスタムマス・プレイヤー名)は保存しない。
+  registerAdapter({
+    appId: 'timetable-app',
+    appName: 'じこくひょう',
+    category: '学習アプリ',
+    storageKey: 'timetable_log',
+    structure: 'flat',
+    privacyLevel: 'low',
+    includeInDefaultTimeline: true,
+    getDetails: function (e) {
+      return (typeof donomanaTimetableRecordDetail !== 'undefined') ? donomanaTimetableRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaTimetableRecordDetail === 'undefined') return [];
+      var D = donomanaTimetableRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 じこくひょうのきろくをCSVで保存',
+          filenamePrefix: 'timetable-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
+    normalize: function (r) {
+      var p = r.payload || {};
+      var total = (typeof p.total === 'number') ? p.total : null;
+      var correct = (typeof p.correct === 'number') ? p.correct : null;
+      var metrics = {};
+      if (total !== null) metrics.total = total;
+      if (correct !== null) metrics.correct = correct;
+      var modeKey = (typeof p.mode === 'string') ? p.mode : 'unknown';
+      return {
+        timestamp: toIsoTimestamp(r.timestamp),
+        activity: 'timetable-' + modeKey,
+        summary: (total !== null && correct !== null) ? (total + '問中' + correct + '問正解') : 'じこくひょうに取り組みました',
+        metrics: metrics,
+        inputMethod: (typeof r.inputMethod === 'string') ? r.inputMethod : null,
+        hasMedia: false
+      };
+    }
+  });
+
+  // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-C): 記録を新設した教材。実体はassets/js/sugoroku-record-detail.js
+  // (App-localの「きろく」と共有、文言の二重実装禁止)。自由入力(カスタム予定・カスタムマス・プレイヤー名)は保存しない。
+  registerAdapter({
+    appId: 'sugoroku-app',
+    appName: 'すごろく',
+    category: '認知支援',
+    storageKey: 'sugoroku_log',
+    structure: 'flat',
+    privacyLevel: 'low',
+    includeInDefaultTimeline: true,
+    getDetails: function (e) {
+      return (typeof donomanaSugorokuRecordDetail !== 'undefined') ? donomanaSugorokuRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaSugorokuRecordDetail === 'undefined') return [];
+      var D = donomanaSugorokuRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 すごろくのきろくをCSVで保存',
+          filenamePrefix: 'sugoroku-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
+    normalize: function (r) {
+      var p = r.payload || {};
+      var turns = (typeof p.turnCount === 'number') ? p.turnCount : null;
+      var metrics = {};
+      if (turns !== null) metrics.turns = turns;
+      if (typeof p.cells === 'number') metrics.cells = p.cells;
+      if (typeof p.durationSec === 'number') metrics.durationSec = p.durationSec;
+      return {
+        timestamp: toIsoTimestamp(r.timestamp),
+        activity: 'sugoroku-game',
+        summary: (turns !== null) ? ('すごろくを' + turns + '回さいころを振って' + (p.finished === true ? 'ゴールしました' : '遊びました')) : 'すごろくで遊びました',
+        metrics: metrics,
+        inputMethod: (typeof r.inputMethod === 'string') ? r.inputMethod : null,
+        hasMedia: false
+      };
+    }
+  });
+
+  // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-C): 記録を新設した教材。実体はassets/js/cup-game-record-detail.js
+  // (App-localの「きろく」と共有、文言の二重実装禁止)。自由入力(カスタム予定・カスタムマス・プレイヤー名)は保存しない。
+  registerAdapter({
+    appId: 'cup_game',
+    appName: 'どこかな？カップゲーム',
+    category: '認知支援',
+    storageKey: 'cup_game_log',
+    structure: 'flat',
+    privacyLevel: 'low',
+    includeInDefaultTimeline: true,
+    getDetails: function (e) {
+      return (typeof donomanaCupGameRecordDetail !== 'undefined') ? donomanaCupGameRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaCupGameRecordDetail === 'undefined') return [];
+      var D = donomanaCupGameRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 カップゲームのきろくをCSVで保存',
+          filenamePrefix: 'cup-game-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
+    normalize: function (r) {
+      var p = r.payload || {};
+      var total = (typeof p.total === 'number') ? p.total : null;
+      var correct = (typeof p.correct === 'number') ? p.correct : null;
+      var metrics = {};
+      if (total !== null) metrics.total = total;
+      if (correct !== null) metrics.correct = correct;
+      if (typeof p.cups === 'number') metrics.cups = p.cups;
+      return {
+        timestamp: toIsoTimestamp(r.timestamp),
+        activity: 'cup-game',
+        summary: (total !== null && correct !== null) ? (total + '回中' + correct + '回正解') : 'カップゲームで遊びました',
+        metrics: metrics,
+        inputMethod: (typeof r.inputMethod === 'string') ? r.inputMethod : null,
+        hasMedia: false
+      };
+    }
+  });
+
   registerAdapter({
     appId: 'register-app',
     appName: 'はんばいかい レジ',

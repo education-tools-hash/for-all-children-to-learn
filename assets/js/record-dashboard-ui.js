@@ -95,6 +95,12 @@
     'light_sound': 'ひかり＋おと',
     'swipe': 'スワイプ',
     'unknown': '活動',
+    // Phase LEARNING-RECORD-PROCESS-PHASE-C: じこくひょう/すごろく/カップゲーム(App ID名前空間付きkey)
+    'timetable-mission': 'よみとりれんしゅう',
+    'timetable-quiz': 'チャレンジクイズ',
+    'timetable-journey': 'バーチャルのりもの',
+    'sugoroku-game': 'すごろく',
+    'cup-game': 'カップゲーム',
     // tokei-app: e.mode(tokei-app.html自身のmodeNames辞書と同じ日本語表記に
     // 揃える、Phase LEARNING-RECORD-DETAIL-PARITY-SIMPLE-BATCH-1 Semantic
     // Summary Gate修正)。App ID名前空間付きkeyのため、既存の'both'

@@ -1776,7 +1776,10 @@ const LEARNING_RECORD_FOUNDATION_APPS = new Set(['miru-hirogaru-app', 'hiragana-
   // 1活動(配達完了)=1レコード。既存recordが存在しないためmigration概念自体が発生しない)。
   'ringo-potton-app',
   // Phase CASHLESS-1: キャッシュレス(新規storage key `cashless_log`、Core Schema、1支払い完了=1レコード)。
-  'cashless-app']);
+  'cashless-app',
+  // Phase LEARNING-RECORD-PROCESS-PHASE-C: じこくひょう(timetable_log)・すごろく(sugoroku_log)・カップゲーム(cup_game_log)。
+  // いずれも記録を新設(Core Schema、1セッション/1ゲーム=1レコード、過程つき)。既存recordが存在しないためmigrationは発生しない。
+  'timetable-app', 'sugoroku-app', 'cup_game']);
 
 // ============================================================
 //  Phase RECORD-NAV-1: 「学習のきろく」への共通chrome導線

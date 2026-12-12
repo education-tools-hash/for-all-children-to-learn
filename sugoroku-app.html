@@ -833,6 +833,10 @@ body.hc .name-input{background:rgba(255,255,255,.08);}
   <!-- /favicon -->
 </head>
 <body>
+<!-- record-nav-btn: 自動挿入 (generate.js) -->
+<style>#donomanaRecordNavBtn:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}</style>
+<a href="/learning-records.html" id="donomanaRecordNavBtn" data-supporter-only="true" aria-label="学習のきろくを見る（先生・支援者向け）" title="学習のきろくを見る（先生・支援者向け）" style="position:fixed;bottom:16px;left:16px;z-index:99997;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,0.92);color:#00857B;font-family:'M PLUS Rounded 1c','Rounded Mplus 1c',sans-serif;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,0.2);transition:transform .15s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">📊 学習のきろく</a>
+<!-- /record-nav-btn -->
 <!-- announce-helper: 自動挿入 (generate.js) -->
 <div id="donomanaAnnouncePolite" role="status" aria-live="polite" aria-atomic="true" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;padding:0;margin:-1px;"></div>
 <div id="donomanaAnnounceAssertive" role="alert" aria-live="assertive" aria-atomic="true" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;padding:0;margin:-1px;"></div>
@@ -1614,6 +1618,244 @@ body.hc .name-input{background:rgba(255,255,255,.08);}
   </div>
 </div>
 
+<!-- LEARNING-RECORD-PROCESS-PHASE-C: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/sugoroku-record-detail.js"></script>
+<script src="assets/js/process-record-viewer.js"></script>
+<!-- learning-record-foundation-js: 自動挿入 (generate.js) -->
+<script>
+/* Donomana Learning Record Foundation (Phase T5-B PoC) — shared localStorage-backed
+   activity-log read/write/normalize helpers common to Learning Record Standard v1.0
+   (docs/design-system/donomana-learning-record-standard-v1_0.md). Auto-injected by
+   generate.js — edit generate.js's buildLearningRecordFoundationJSHTML() instead of
+   this block directly. Each app keeps its own storage key and its own record shape;
+   this Foundation standardizes only the read/write/normalize/CSV mechanics, never
+   the app-specific payload fields. */
+// Phase T7-H1: this function's own documented contract (Standard §9 —
+// "存在しない/壊れている場合は[]") already promised an array-or-[] return, but the
+// implementation only guarded a missing key and a JSON.parse failure — a storage
+// value that is valid JSON but NOT an array (e.g. {}, "hello", 123, true, null, an
+// object) parsed successfully and was returned as-is, silently breaking that
+// contract. donomanaRecordAddLog() (below) trusts this return value and calls
+// .push() on it directly with no guard of its own, so that gap surfaced there as
+// "log.push is not a function" (or a TypeError reading a property of null) instead
+// of here. Fixing the single point where raw storage is parsed — rather than adding
+// a second Array.isArray check in every caller — makes every caller (Add and any
+// direct Read caller across the 15 Foundation apps) safe at once, matching the
+// per-app defensive `Array.isArray(log) ? log : []` wrapper a few apps (e.g.
+// katachi-awase-app's own readLog()) already had to add locally for the same reason.
+function donomanaRecordReadLog(storageKey) {
+  try {
+    var raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
+    var parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) { return []; }
+}
+// Phase LEARNING-RECORD-STORAGE-SAVE-SAFETY-1: setItem失敗(QuotaExceededError等)を
+// silentに握りつぶさない。呼び出し元はdonomanaRecordWriteLog()の戻り値、または
+// donomanaRecordLastSaveResult()で直近の書き込み結果を判定できる。失敗時は
+// donomanaRecordNotifySaveFailure()が自動的に利用者へ通知する(視覚+スクリーンリーダー)。
+// 既存key/schema/呼び出し方は一切変更しない(戻り値を見ない既存呼び出し元は今まで通り
+// 動作する。Root Cause: docs/records/learning-record-storage-capacity-audit-v1_0.md §4)。
+var __donomanaLastSaveResult = { ok: true, reason: null };
+function donomanaRecordLastSaveResult() { return __donomanaLastSaveResult; }
+function donomanaRecordClassifySaveError(e) {
+  var name = e && e.name;
+  var code = (e && typeof e.code === 'number') ? e.code : null;
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014) return 'quota';
+  if (name === 'SecurityError') return 'security';
+  return 'unknown';
+}
+function donomanaRecordNotifySaveFailure() {
+  var msg = '学習の記録を保存できませんでした。端末の保存容量やブラウザの設定をご確認ください。';
+  try {
+    var el = document.getElementById('donomanaRecordSaveFailureBanner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'donomanaRecordSaveFailureBanner';
+      el.setAttribute('role', 'alert');
+      el.setAttribute('aria-live', 'assertive');
+      el.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;background:#8a1c1c;color:#fff;font-size:14px;font-weight:700;line-height:1.5;padding:10px 18px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.35);z-index:100000;text-align:center;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(donomanaRecordNotifySaveFailure._t);
+    donomanaRecordNotifySaveFailure._t = setTimeout(function () { el.style.display = 'none'; }, 6000);
+  } catch (e) {}
+  if (typeof window.donomanaAnnounce === 'function') {
+    try { window.donomanaAnnounce(msg, { priority: 'assertive' }); } catch (e2) {}
+  }
+}
+function donomanaRecordWriteLog(storageKey, log) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(log));
+    __donomanaLastSaveResult = { ok: true, reason: null };
+  } catch (e) {
+    __donomanaLastSaveResult = { ok: false, reason: donomanaRecordClassifySaveError(e) };
+    donomanaRecordNotifySaveFailure();
+  }
+  return __donomanaLastSaveResult;
+}
+function donomanaRecordAddLog(storageKey, entry) {
+  var log = donomanaRecordReadLog(storageKey);
+  log.push(entry);
+  donomanaRecordWriteLog(storageKey, log);
+  return log;
+}
+function donomanaRecordClearLog(storageKey) {
+  donomanaRecordWriteLog(storageKey, []);
+}
+// schemaVersion欠落 = legacy v1として扱う(Standard §9)。既存フィールドは書き換えない。
+function donomanaRecordNormalizeLegacy(entry) {
+  if (entry && typeof entry === 'object' && entry.schemaVersion == null) entry.schemaVersion = 1;
+  return entry;
+}
+// Standard Core Schemaに沿った新規recordを組み立てる(将来のnested payload移行用。
+// 既存2 Pilotの実データ形式は変更しない。関数として提供し単体テストのみ対象)。
+function donomanaRecordCreate(appId, activity, inputMethod, payload) {
+  return {
+    timestamp: new Date().toISOString(),
+    appId: appId,
+    activity: activity,
+    inputMethod: (typeof inputMethod === 'string') ? inputMethod : null,
+    schemaVersion: 1,
+    payload: payload || {}
+  };
+}
+// UTF-8 BOM付きCSV文字列を組み立てる(Standard §17)。rows: 2次元配列(先頭行=header)。
+// ダウンロードUI自体は各アプリの既存実装を維持し、統一しない。
+function donomanaRecordBuildCsv(rows) {
+  function esc(v) {
+    var s = (v === null || v === undefined) ? '' : String(v);
+    return /["\,\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  var body = rows.map(function(r) { return r.map(esc).join(','); }).join('\n');
+  return '\uFEFF' + body;
+}
+// Phase T5-C: Composite Storage Adapter — storageKeyの値がrecord配列そのものではなく
+// { records: [...], ...他のapp-specific property } のような複合objectの場合に、
+// 指定fieldだけを読み書きし、他のpropertyを完全に保持する(既知/未知を問わず)。
+// kyou-no-kiroku専用ではなく、同様の複合storage構造を持つ将来アプリでも再利用できる
+// 汎用primitiveとして提供する。array-basedのdonomanaRecordReadLog/WriteLogを
+// 複合objectのstorageKeyへ直接使わないこと(recordsだけの配列で他propertyを
+// 上書き破壊してしまう)。
+function donomanaRecordReadNestedCollection(storageKey, field) {
+  try {
+    var raw = localStorage.getItem(storageKey);
+    var obj = raw ? JSON.parse(raw) : null;
+    var arr = (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj[field] : undefined;
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+// Phase LEARNING-RECORD-STORAGE-SAVE-SAFETY-1: setItem失敗をsilentに握りつぶさない。
+// 戻り値はdonomanaRecordLastSaveResult()と同じ{ok,reason}形式(呼び出し元が既存のまま
+// 戻り値を使わなくても壊れない)。失敗時はdonomanaRecordNotifySaveFailure()が自動通知する。
+function donomanaRecordWriteNestedCollection(storageKey, field, collection) {
+  try {
+    var raw = localStorage.getItem(storageKey);
+    var obj = null;
+    try { obj = raw ? JSON.parse(raw) : null; } catch (e2) { obj = null; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
+    obj[field] = collection;
+    localStorage.setItem(storageKey, JSON.stringify(obj));
+    __donomanaLastSaveResult = { ok: true, reason: null };
+  } catch (e) {
+    __donomanaLastSaveResult = { ok: false, reason: donomanaRecordClassifySaveError(e) };
+    donomanaRecordNotifySaveFailure();
+  }
+  return __donomanaLastSaveResult;
+}
+// Phase T5-D: UI Foundation — Data Foundation(read/write/normalize/CSV)とは責務を分離した
+// 純粋な表示整形/grouping関数群(DOM操作なし、副作用なし)。Common Viewerの「Core表示」を
+// 構成する最小限のhelperのみを提供し、教材固有の要約文(例:「『あ』のなぞり」)は各アプリの
+// adapter責務のまま残す(Switch Scan共通仕様16.3節と同じ、helperはlifecycle/整形、
+// adapterはcontentという責務分離)。
+// timeValueはISO 8601・ja-JPロケール文字列("2026/8/29 19:28:18")・epoch msのいずれでも受け付け、解析できない場合は元の値をそのまま返す(値の欠落・空文字表示を防ぐ)。
+function donomanaRecordFormatDateTime(timeValue) {
+  try {
+    if (timeValue === null || timeValue === undefined || timeValue === '') return '';
+    var d = (timeValue instanceof Date) ? timeValue : new Date(timeValue);
+    if (isNaN(d.getTime())) return (timeValue === null || timeValue === undefined) ? '' : String(timeValue);
+    var p = function (n) { return n < 10 ? '0' + n : String(n); };
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  } catch (e) { return (timeValue === null || timeValue === undefined) ? '' : String(timeValue); }
+}
+// Phase T5-E-A': CSV Date/Time Excel Compatibility Fix — Excelは日時1列のCSV文字列を日付/時刻値
+// として自動認識するが、CSVには列幅情報を保存できないため既定列幅に収まらず「#######」表示に
+// なる(内部timestampやData Foundationのnormalize処理は無変更、CSV表示専用のpure helper)。
+// 日付・時刻の2列へ分離するだけでは不十分だった点に注意(実Excelで検証して判明): ハイフン
+// 区切り("2026-08-30")・スラッシュ区切り・漢字区切り("2026年8月30日")はいずれもExcelの自動
+// 日付認識に該当し、月または日が2桁の日付(1年の大半)では既定列幅を超えて結局#######に
+// なる。ドット区切り("2026.08.30")のみExcelの自動認識に該当せず常にプレーンテキストとして
+// 表示されることを実Excel COM検証で確認したため採用する。時刻(HH:MM:SS、コロン区切り)は
+// 自動的に時刻値へ変換されるが表示文字列が最大8文字("23:59:59")に収まり既定列幅を超えない
+// ことを確認済みのため、読みやすさを優先しコロン区切りのまま維持する。
+// timeValueはdonomanaRecordFormatDateTimeと同じくISO 8601・ja-JPロケール文字列・epoch ms・
+// Dateいずれも受け付ける。ローカル時刻basisで整形する(既存Viewerの表示・
+// donomanaRecordFormatDateTimeと同じlocal basisに揃え、UTCとの新たな時差混乱を作らない)。
+// 解析できない場合は元の文字列をdateへそのまま保持し(空白化・推測変換はしない)、timeは
+// 空文字を返す。
+function donomanaRecordFormatCsvDateTime(timeValue) {
+  try {
+    if (timeValue === null || timeValue === undefined || timeValue === '') return { date: '', time: '' };
+    var d = (timeValue instanceof Date) ? timeValue : new Date(timeValue);
+    if (isNaN(d.getTime())) return { date: String(timeValue), time: '' };
+    var p = function (n) { return n < 10 ? '0' + n : String(n); };
+    var date = d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate());
+    var time = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    return { date: date, time: time };
+  } catch (e) { return { date: (timeValue === null || timeValue === undefined) ? '' : String(timeValue), time: '' }; }
+}
+// entriesを日付ごとにグループ化する(新しい日付が先頭、group内も新しい順)。getTimeFnを渡さない
+// 場合はentry.timeを使う。解析できないtimestampのentryは「日付不明」groupへ末尾でまとめる
+// (無視・削除はしない)。
+function donomanaRecordGroupByDate(entries, getTimeFn) {
+  function dateKey(d) {
+    var p = function (n) { return n < 10 ? '0' + n : String(n); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  var todayKey = dateKey(new Date());
+  var yesterdayKey = dateKey(new Date(Date.now() - 86400000));
+  var groups = {};
+  (entries || []).forEach(function (entry) {
+    var raw = getTimeFn ? getTimeFn(entry) : entry.time;
+    var d = new Date(raw);
+    var valid = !isNaN(d.getTime());
+    var key = valid ? dateKey(d) : '__unknown__';
+    if (!groups[key]) groups[key] = [];
+    groups[key].push({ entry: entry, ms: valid ? d.getTime() : -1 });
+  });
+  var keys = Object.keys(groups).sort(function (a, b) {
+    if (a === '__unknown__') return 1;
+    if (b === '__unknown__') return -1;
+    return a < b ? 1 : (a > b ? -1 : 0);
+  });
+  return keys.map(function (key) {
+    var items = groups[key].slice().sort(function (a, b) { return b.ms - a.ms; });
+    var label = key === '__unknown__' ? '日付不明'
+      : key === todayKey ? 'きょう'
+      : key === yesterdayKey ? 'きのう'
+      : (function () { var p = key.split('-'); return parseInt(p[1], 10) + '/' + parseInt(p[2], 10); })();
+    return { dateLabel: label, entries: items.map(function (x) { return x.entry; }) };
+  });
+}
+// inputMethodを利用者向け日本語ラベルへ変換する(Standard Core Schema §5のenumのみ対応)。
+// 未知の値・null/undefinedはnullを返す。呼び出し側はnullのとき「不明」等を表示せず、
+// 非表示にすることを推奨する(推測禁止の既存方針を維持)。
+function donomanaRecordFormatInputMethod(inputMethod) {
+  var MAP = { touch: 'タッチ', gaze: '視線', switch: 'スイッチ', keyboard: 'キーボード', click: 'クリック' };
+  if (inputMethod === null || inputMethod === undefined) return null;
+  return MAP[inputMethod] || null;
+}
+// hiragana-learn/katakana-appのtracingJudgmentLevel(easy/standard/precise)を
+// 利用者向け日本語ラベルへ変換する。フィールド欠落(legacy record)・未知の値はnullを返す。
+function donomanaRecordFormatTracingLevel(level) {
+  var MAP = { easy: 'やさしく', standard: 'ひょうじゅん', precise: 'ていねいに' };
+  return MAP[level] || null;
+}
+</script>
+<!-- /learning-record-foundation-js -->
 <script>
 // ===== DATA =====
 const PD=[
@@ -1778,6 +2020,66 @@ let scanOn=false,ttsOn=true,sndOn=true;
 let fontLv=1,scanSec=2.0,hc=false;
 let eveOn=true; // アクティビティマスON/OFF
 let rollBtnSize='m'; // さいころボタンのサイズ: s/m/l/xl
+
+// ===== きろく (Phase LEARNING-RECORD-PROCESS-PHASE-C) =====
+// 1ゲーム=1レコード。さいころを振るたびにそこまでの過程を追記して更新する(途中で閉じても残る)。
+// 保存するのは マスの数・人数・手番・さいころの目・進み方・固定のイベント名だけ。
+// プレイヤー名(自由入力で変更可)・カスタムマスの文字や写真は保存しない。保存の失敗・未読み込みでも遊びは止めない。
+const SG_RECORD_KEY='sugoroku_log';
+const SG_RECORD_TURN_MAX=100;   // 1レコードに残す手番の上限(超えたぶんは件数だけ残す)
+const sgRecReady=(typeof donomanaRecordReadLog==='function')&&(typeof donomanaProcessRecordViewer!=='undefined');
+const sgRecSaver=sgRecReady?donomanaProcessRecordViewer.createSessionSaver({key:SG_RECORD_KEY,appId:'sugoroku-app',activity:'game'}):null;
+let sgRec=null, sgFixedEv=null;
+function sgFixedEventName(ev){
+  // 教材が固定で持つイベント名だけを記録する(それ以外は記録しない)
+  try{
+    if(!sgFixedEv){
+      sgFixedEv=new Set();
+      [EVL,EVU,EVE].forEach(a=>a.forEach(e=>sgFixedEv.add(e.tt)));
+      EV_TYPES_FOR_CUSTOM.forEach(e=>{ if(e.ev) sgFixedEv.add(e.ev.tt); });
+      Object.keys(TYPE_DEFAULT_EV).forEach(k=>{ if(TYPE_DEFAULT_EV[k]) sgFixedEv.add(TYPE_DEFAULT_EV[k].tt); });
+    }
+    return (ev&&typeof ev.tt==='string'&&sgFixedEv.has(ev.tt))?ev.tt:'';
+  }catch(e){ return ''; }
+}
+function sgRecStart(){
+  if(!sgRecSaver) return;
+  sgRecSaver.reset();
+  sgRec={ cells:nC, players:players.length, turnCount:0, finished:false, startedAt:Date.now(), turns:[], turnsOmitted:0, cur:null };
+}
+function sgRecSave(){
+  if(!sgRecSaver||!sgRec) return;
+  try{
+    const payload={ cells:sgRec.cells, players:sgRec.players, turnCount:sgRec.turnCount, finished:sgRec.finished,
+      durationSec:Math.round((Date.now()-sgRec.startedAt)/1000), turns:sgRec.turns.map(t=>({...t})) };
+    if(sgRec.turnsOmitted>0) payload.turnsOmitted=sgRec.turnsOmitted;
+    sgRecSaver.save(payload);
+  }catch(e){}
+}
+function sgRecFinalize(){
+  try{
+    if(!sgRec||!sgRec.cur) return;
+    const c=sgRec.cur; sgRec.cur=null;
+    if(c.t){ c.t.to=players[c.pi]?players[c.pi].pos:c.t.from; }
+    sgRecSave();
+  }catch(e){}
+}
+function sgRecTurn(dice){
+  try{
+    if(!sgRec) return;
+    sgRecFinalize();
+    const p=players[ci]; if(!p) return;
+    sgRec.turnCount++;
+    const who=p.cpu?p.name:('プレイヤー'+(ci+1));
+    let t=null;
+    if(sgRec.turns.length<SG_RECORD_TURN_MAX){ t={ n:sgRec.turnCount, who:who, dice:dice, from:p.pos, to:p.pos, event:'' }; sgRec.turns.push(t); }
+    else sgRec.turnsOmitted++;
+    sgRec.cur={ t:t, pi:ci };
+    sgRecSave();
+  }catch(e){}
+}
+function sgRecEvent(ev){ try{ if(sgRec&&sgRec.cur&&sgRec.cur.t) sgRec.cur.t.event=sgFixedEventName(ev); }catch(e){} }
+function sgRecEnd(){ try{ if(!sgRec) return; sgRecFinalize(); sgRec.finished=true; sgRecSave(); }catch(e){} }
 
 const ROLL_BTN_SIZES={
   s:  {pad:'8px',  fs:0.78},
@@ -2444,6 +2746,7 @@ function startGame(){
   }
   ci=0;finOrd=[];gActive=true;rolling=false;
   turnCounts=players.map(()=>0);
+  sgRecStart();
   if(cpuTimer){clearTimeout(cpuTimer);cpuTimer=null;}
   document.getElementById('setup').style.display='none';
   document.getElementById('game').classList.add('on');
@@ -2527,6 +2830,7 @@ async function roll(){
   showDice(res);
   speak(String(res));
   setMsg(`${res}がでた！`);
+  sgRecTurn(res);
   resultDiceOverlay(res);
   // オンライン：さいころの目を全員に配信
   if(typeof isOnline!=='undefined' && isOnline && isHost){
@@ -2586,6 +2890,7 @@ function showEv(cell){
   return new Promise(res=>{
     const ev=cell.ev;
     const p=players[ci];
+    sgRecEvent(ev);
 
     // Hotfix: 「たつまきにとばされた！」は1プレイヤー1試合1回まで。2回目以降は
     // スタートへ戻さず現在位置を維持する。判定はここで一度だけ行い、表示と
@@ -2664,6 +2969,7 @@ function showEv(cell){
 }
 
 function nextTurn(){
+  sgRecFinalize();
   if(players.every(p=>p.done)){showGoal();return;}
   let next=(ci+1)%players.length,t=0;
   while(players[next].done&&t<players.length){next=(next+1)%players.length;t++;}
@@ -2694,6 +3000,7 @@ function nextTurn(){
 }
 
 function showGoal(){
+  sgRecEnd();
   gActive=false;if(scanOn)stopScan();
   const bgs=['🥇','🥈','🥉','4️⃣','5️⃣','6️⃣','7️⃣','8️⃣','9️⃣','🔟'];
   let html='';
@@ -3394,6 +3701,11 @@ async function rollOnline(){
 }
 document.getElementById('rollbtn').removeEventListener('click', roll);
 document.getElementById('rollbtn').addEventListener('click', ()=>{ if(isOnline) rollOnline(); else roll(); });
+
+// 先生・支援者向けの「きろく」ボタン(記録の一覧・過程・CSV)。遊びの進行には関与しない。
+if(sgRecReady&&typeof donomanaSugorokuRecordDetail!=='undefined'){
+  try{ donomanaProcessRecordViewer.mount({key:SG_RECORD_KEY,mod:donomanaSugorokuRecordDetail,csvPrefix:'sugoroku-kiroku',title:'すごろくのきろく'}); }catch(e){}
+}
 
 // ===== 同期 =====
 function broadcastSyncState(){

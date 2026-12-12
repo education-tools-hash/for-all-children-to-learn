@@ -33,7 +33,7 @@ console.log('=== 1. Metadata Drift: apps-data.json <-> Adapter Registry(23本) =
   appsList.forEach(function (a) { byId[a.filename] = a; });
 
   const adapters = foundation.getAdapters();
-  check('Adapter Registry has 25 entries', adapters.length === 25, adapters.length);
+  check('Adapter Registry has 28 entries', adapters.length === 28, adapters.length);
 
   let nameDrift = [];
   let categoryDrift = [];
