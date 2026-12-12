@@ -199,6 +199,23 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-B): 実体はassets/js/janken-record-detail.js
+    // (App-localの「きろく」と共有、文言の二重実装禁止)。
+    getDetails: function (e) {
+      return (typeof donomanaJankenRecordDetail !== 'undefined') ? donomanaJankenRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaJankenRecordDetail === 'undefined') return [];
+      var D = donomanaJankenRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 じゃんけんのきろくをCSVで保存',
+          filenamePrefix: 'janken-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     normalize: function (r) {
       var p = r.payload || {};
       var total = (typeof p.total === 'number') ? p.total : null;
@@ -706,6 +723,25 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-B): 実体はassets/js/mitsukete-record-detail.js
+    // (App-localの「きろく」と共有)。記録は1回の選択=1件なので、試行への束ねには同じ教材の
+    // 全記録が要る(detailsNeedAllRecords: getRecordDetailsが第2引数に渡す)。
+    detailsNeedAllRecords: true,
+    getDetails: function (e, allRecords) {
+      return (typeof donomanaMitsuketeRecordDetail !== 'undefined') ? donomanaMitsuketeRecordDetail.getProcessRows(e, allRecords) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaMitsuketeRecordDetail === 'undefined') return [];
+      var D = donomanaMitsuketeRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 みーつけたのきろくをCSVで保存',
+          filenamePrefix: 'mitsukete-touch-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     // {time, level, selectedPosition, itemRole('target'|'other'), inputMethod,
     //  responseTime, dwellDuration, ...}
     normalize: function (e) {
@@ -1174,6 +1210,12 @@
     // Medium判定から、専用フィールドである実態を踏まえてhighへ確定、§13/Final Report)。
     privacyLevel: 'high',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-B): 実体はassets/js/bosai-record-detail.js
+    // (App-localの「くわしく」と共有)。モジュールは log だけを読み、name(自由入力)は読まない。
+    // 共通CSVは名前の自由入力を含めない既存方針を保つため、getCsvActionsは追加しない。
+    getDetails: function (e) {
+      return (typeof donomanaBosaiRecordDetail !== 'undefined') ? donomanaBosaiRecordDetail.getDetailRows(e) : [];
+    },
     // {id, kind('taiken'|'quiz'), name, simType, correct, total, score,
     //  dateStr, timestamp(ISO), log:[...]}。nameは既定summaryに含めない。
     normalize: function (e) {
@@ -1670,7 +1712,12 @@
     var adapter = RECORD_ADAPTERS[appId];
     if (!adapter || typeof adapter.getDetails !== 'function') return [];
     try {
-      var rows = adapter.getDetails(rawRecord);
+      var ctx;
+      if (adapter.detailsNeedAllRecords) {
+        var read = readAppRecords(appId);
+        ctx = (read && Array.isArray(read.rawRecords)) ? read.rawRecords : [];
+      }
+      var rows = adapter.getDetails(rawRecord, ctx);
       return Array.isArray(rows) ? rows : [];
     } catch (e) { return []; }
   }

@@ -246,6 +246,8 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#00A99D">
   <!-- /favicon -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-B: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/mitsukete-record-detail.js"></script>
 </head>
 <body>
 <!-- record-nav-btn: 自動挿入 (generate.js) -->
@@ -1846,6 +1848,29 @@ function summarizeSession(sess) {
     lines: ['活動時間：約' + Math.max(1, Math.round(durationMs / 1000)) + '秒 ／ みつけた回数：' + foundCount + '回 ／ 働きかけ回数：' + sess.entries.length + '回 ／ 主な入力：' + (INPUT_LABEL[mainInput] || mainInput)]
   };
 }
+// LEARNING-RECORD-PROCESS-PHASE-B: 「しこうごとの かてい」。試行への束ね方・文言は学習のきろくと同一モジュール。
+// 保存形式は変えず、表示のときに記録を試行へ束ねる。1セッションに出す行は多すぎないよう上限を置く。
+var TRIAL_ROWS_MAX = 30;
+function appendTrialProcess(item, sess) {
+  var mod = window.donomanaMitsuketeRecordDetail;
+  if (!mod) return;
+  var rows = mod.getTrialRows(sess.entries);
+  if (!rows.length) return;
+  var head = document.createElement('div');
+  head.style.fontWeight = '700';
+  head.textContent = 'しこうごとの かてい';
+  item.appendChild(head);
+  rows.slice(0, TRIAL_ROWS_MAX).forEach(function(r) {
+    var p = document.createElement('div');
+    p.textContent = r.label + ' ' + r.value;
+    item.appendChild(p);
+  });
+  if (rows.length > TRIAL_ROWS_MAX) {
+    var more = document.createElement('div');
+    more.textContent = 'ほか ' + (rows.length - TRIAL_ROWS_MAX) + 'かい';
+    item.appendChild(more);
+  }
+}
 function renderRecords() {
   var sessions = groupIntoSessions(readLog()).reverse();
   var list = document.getElementById('recordsList');
@@ -1869,6 +1894,7 @@ function renderRecords() {
     title.textContent = (s.dateStr ? s.dateStr + '　' : '') + s.title;
     item.appendChild(title);
     s.lines.forEach(function(line) { var p = document.createElement('div'); p.textContent = line; item.appendChild(p); });
+    appendTrialProcess(item, sessions[i]);
     list.appendChild(item);
   }
   showMoreBtn.hidden = recordsShowAll || sessions.length <= RECORDS_SHOW_INITIAL;
@@ -1878,7 +1904,7 @@ document.getElementById('recordsShowMoreBtn').addEventListener('click', function
   if (scanMode) refreshSwitchScanItems();
 });
 
-var CSV_HEADERS = ['日付', '時刻', 'レベル', '選んだ場所', '種類', '入力方法', '反応時間ms', '注視時間ms', 'かくれていた場所', 'trial'];
+var CSV_HEADERS = ['日付', '時刻', 'レベル', '選んだ場所', '種類', '入力方法', '反応時間ms', '注視時間ms', 'かくれていた場所', 'trial', 'しこうごとのかてい'];
 var ROLE_LABEL = { target: 'みつけた', other: 'ほかのばしょ' };
 function csvEscape(value) {
   var s = (value === null || value === undefined) ? '' : String(value);
@@ -1890,7 +1916,9 @@ function csvEscape(value) {
 // (旧formatRecordDateTimeFull()の単一「日時」列はExcelで#######になる不具合があった)。
 function buildRecordsCsvRows() {
   var rows = [CSV_HEADERS.slice()];
-  readLog().forEach(function(e) {
+  var logAll = readLog();
+  var processCells = window.donomanaMitsuketeRecordDetail ? window.donomanaMitsuketeRecordDetail.processCsvCells(logAll) : [];
+  logAll.forEach(function(e, idx) {
     var dt = donomanaRecordFormatCsvDateTime(e.time);
     rows.push([
       dt.date,
@@ -1902,7 +1930,8 @@ function buildRecordsCsvRows() {
       e.responseTime,
       (e.dwellDuration === null || e.dwellDuration === undefined) ? '' : e.dwellDuration,
       e.targetPosition,
-      e.trialIndex
+      e.trialIndex,
+      processCells[idx] || ''
     ]);
   });
   return rows;

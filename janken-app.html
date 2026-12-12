@@ -993,6 +993,7 @@
   .record-history-date { font-weight:700; }
   .record-history-badge { color:var(--dm-color-sub); }
   .record-history-score { font-weight:900; color:var(--dm-color-primary-dark); }
+  .janken-process-title { font-weight:700; margin-top:4px; }
   .record-history-detail { font-size:0.78rem; color:var(--dm-color-sub); line-height:1.5; word-break:break-word; }
   .record-history-del { flex-shrink:0; min-width:44px; min-height:44px; border:none; background:none; color:var(--dm-color-danger-text); font-size:1.1rem; cursor:pointer; border-radius:50%; }
   .record-history-del:hover { background:rgba(238,108,124,0.12); }
@@ -1015,6 +1016,8 @@
 <!-- pwa-register: 自動挿入 (generate.js) -->
   <script src="/assets/js/pwa-register.js" defer></script>
   <!-- /pwa-register -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-B: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/janken-record-detail.js"></script>
 </head>
 <body>
 <!-- record-nav-btn: 自動挿入 (generate.js) -->
@@ -2272,7 +2275,7 @@ const MODE_LABEL = {
   both: '🌟 かちまけ まぜる！',
 };
 
-let quizList = [], quizIdx = 0, quizResults = [], quizMode = 'win', quizMistakes = [];
+let quizList = [], quizIdx = 0, quizResults = [], quizMode = 'win', quizMistakes = [], quizQuestions = [];
 
 function startQuiz(mode) {
   quizMode = mode;
@@ -2285,6 +2288,7 @@ function startQuiz(mode) {
   quizIdx = 0;
   quizResults = [];
   quizMistakes = [];
+  quizQuestions = [];
   quizRecordSaved = false;
   document.getElementById('quiz-mode-badge').textContent = MODE_LABEL[mode];
   showScreen('quiz');
@@ -2352,6 +2356,18 @@ function answerQuiz(chosen, btn, allBtns) {
     });
   }
 
+  // LEARNING-RECORD-PROCESS-PHASE-B: 正解・不正解にかかわらず、1問ごとの過程(出題順)を残す。
+  // question/selected/correctは教材内の固定文言のみ(自由入力なし)。
+  {
+    const qCorrectHand = HANDS.find(h => h.id === q.answer);
+    const qChosenHand = HANDS.find(h => h.id === chosen);
+    quizQuestions.push({
+      question: q.q_text,
+      selected: qChosenHand ? qChosenHand.name : chosen,
+      correct: qCorrectHand ? qCorrectHand.name : q.answer,
+      isCorrect: !!correct
+    });
+  }
   quizResults.push(correct);
 
   setTimeout(() => {
@@ -2377,7 +2393,7 @@ function showQuizResult() {
   document.getElementById('quiz-feedback').className = 'quiz-feedback hidden';
   document.getElementById('quiz-progress').innerHTML = '';
   if (wins === total) { launchConfetti(); playWin(); }
-  saveQuizRecord(wins, total, quizMistakes);
+  saveQuizRecord(wins, total, quizMistakes, quizQuestions);
 }
 
 // ════════════════════════════════════
@@ -2390,12 +2406,13 @@ function showQuizResult() {
 const JANKEN_RECORD_KEY = 'janken_log';
 const JANKEN_RECORD_MAX = 200;
 let quizRecordSaved = false;
-function saveQuizRecord(correct, total, mistakes) {
+function saveQuizRecord(correct, total, mistakes, questions) {
   if (quizRecordSaved) return;
   quizRecordSaved = true;
   const entry = donomanaRecordCreate('janken-app', 'quiz', null, {
     mode: quizMode, total: total, correct: correct,
-    mistakes: Array.isArray(mistakes) ? mistakes : []
+    mistakes: Array.isArray(mistakes) ? mistakes : [],
+    questions: Array.isArray(questions) ? questions : []
   });
   const log = donomanaRecordAddLog(JANKEN_RECORD_KEY, entry);
   if (log.length > JANKEN_RECORD_MAX) donomanaRecordWriteLog(JANKEN_RECORD_KEY, log.slice(log.length - JANKEN_RECORD_MAX));
@@ -2412,6 +2429,20 @@ function formatJankenMistakes(mistakes) {
     const cor = (m && m.correct) || '';
     return `${q} → 回答：${sel}／正解：${cor}`;
   }).join('｜');
+}
+
+// LEARNING-RECORD-PROCESS-PHASE-B: 「もんだいごとの かてい」。行の組み立ては学習のきろくと同一モジュール。
+function jankenEscape(t) {
+  return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function jankenProcessHtml(rec) {
+  const mod = window.donomanaJankenRecordDetail;
+  if (!mod) return '';
+  const rows = mod.getProcessRows(rec);
+  if (!rows.length) return '';
+  return '<div class="record-history-detail janken-process"><div class="janken-process-title">もんだいごとの かてい</div>'
+    + rows.map(r => `<div class="janken-process-row">${jankenEscape(r.label)} ${jankenEscape(r.value)}</div>`).join('')
+    + '</div>';
 }
 
 function renderJankenRecords() {
@@ -2439,6 +2470,7 @@ function renderJankenRecords() {
       + `<span class="record-history-score">${scoreLabel}</span>`
       + `</div>`
       + (mistakeLabel !== 'なし' ? `<div class="record-history-detail">✏️ ${mistakeLabel}</div>` : '')
+      + jankenProcessHtml(rec)
       + `</div>`
       + `<button class="record-history-del" onclick="deleteJankenRecord(${i})" aria-label="このきろくを削除">✕</button>`
       + `</div>`;
@@ -2464,7 +2496,7 @@ function clearJankenRecords() {
 function exportJankenRecordsCSV() {
   const log = donomanaRecordReadLog(JANKEN_RECORD_KEY);
   const modeNames = { win: 'かちのは どれ？', lose: 'まけるのは どれ？', both: 'どちらもまぜる' };
-  const rows = [['日付', '時刻', 'モード', 'せいかい', 'もんだいすう', 'まちがえた内容']];
+  const rows = [['日付', '時刻', 'モード', 'せいかい', 'もんだいすう', 'まちがえた内容', 'もんだいごとのかてい']];
   (Array.isArray(log) ? log : []).forEach(rec => {
     const p = (rec && rec.payload) || {};
     const dt = donomanaRecordFormatCsvDateTime(rec && rec.timestamp);
@@ -2473,7 +2505,8 @@ function exportJankenRecordsCSV() {
       modeNames[p.mode] || '',
       (typeof p.correct === 'number') ? p.correct : '',
       (typeof p.total === 'number') ? p.total : '',
-      formatJankenMistakes(p.mistakes)
+      formatJankenMistakes(p.mistakes),
+      window.donomanaJankenRecordDetail ? window.donomanaJankenRecordDetail.processCsvText(rec) : ''
     ]);
   });
   const csv = donomanaRecordBuildCsv(rows);

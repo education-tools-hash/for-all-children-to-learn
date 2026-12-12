@@ -1245,6 +1245,8 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#00A99D">
   <!-- /favicon -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-B: 過程行・CSV過程列の組み立ては学習のきろく(learning-records.html)と同一モジュールを共有する -->
+<script src="assets/js/bosai-record-detail.js"></script>
 </head>
 <body>
 <!-- record-nav-btn: 自動挿入 (generate.js) -->
@@ -3604,7 +3606,20 @@ function buildDetailHTML(r) {
     </div>`;
   });
   html += '</div>';
+  html += bosaiProcessHtml(r);
   return html;
+}
+
+// LEARNING-RECORD-PROCESS-PHASE-B: 「ばめんごとの かてい」。行の組み立ては学習のきろくと同一モジュール。
+// 名前(r.name)は渡さない・読まない(モジュールは log だけを見る)。
+function bosaiProcessHtml(r) {
+  const mod = window.donomanaBosaiRecordDetail;
+  if (!mod) return '';
+  const rows = mod.getProcessRows(r);
+  if (!rows.length) return '';
+  return '<div style="margin-top:12px;font-size:13px;color:#37474F"><div style="font-weight:800;color:#546E7A;margin-bottom:6px">ばめんごとの かてい</div>'
+    + rows.map(x => '<div style="margin-bottom:4px">' + escapeHtml(x.label) + ' ' + escapeHtml(x.value) + '</div>').join('')
+    + '</div>';
 }
 
 function toggleDetail(id) {
@@ -3635,6 +3650,7 @@ function exportCSV() {
   const maxQ = Math.max(...allRecords.map(r => r.log.length));
   const header = ['日付', '時刻', 'なまえ', '種別', 'てんさい・もくひょう', 'せいかい', 'もんだいすう', 'スコア'];
   for (let i = 1; i <= maxQ; i++) header.push('Q' + i + 'もんだい', 'Q' + i + 'かいとう', 'Q' + i + 'せいご');
+  header.push('ばめんごとのかてい');
 
   const rows = allRecords.map(r => {
     const dt = donomanaRecordFormatCsvDateTime(r.timestamp);
@@ -3645,6 +3661,7 @@ function exportCSV() {
       const l = r.log[i];
       row.push(l ? l.situation : '', l ? l.chosen : '', l ? (l.correct ? '○' : '×') : '');
     }
+    row.push(window.donomanaBosaiRecordDetail ? bosaiCsvSafeCell(window.donomanaBosaiRecordDetail.processCsvText(r)) : '');
     return row;
   });
 
