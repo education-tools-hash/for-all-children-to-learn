@@ -215,7 +215,24 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   check('どっちがいい？ 共通詳細: 活動の最後の記録に同じ過程行', dcm.n === 5 && dcm.modals.filter(b => dwantC.every(w => b.some(x => x.includes(w)))).length === 1 && dcm.modals.filter(b => dcustC.every(w => b.some(x => x.includes(w)))).length === 1, dcm.n);
   check('どっちがいい？ 共通CSV == 教材内CSV', dcm.csv && eq(parseCsv(dcm.csv).filter(r => r.length > 1), dcsvRows));
   check('★どっちがいい？ 共通画面・共通CSVにカスタムの自由入力が出ない', !procOnly(dcm.modals.flat()).join('').includes(SENT) && !(dcm.csv || '').includes(SENT));
-  console.log('  note: どっちがいい？の既存の共通要約(「…」を選びました)は、カスタムのラベルを出す従来の仕様のまま(本Phaseでは変更していない・要判断)。過程行・新CSVには出ない。');
+  // ── Phase D 直し: 要約文・一覧・CSV のどこにもカスタムの自由入力(SENT)を出さない ──
+  const dcards = cardsOf('どっちがいい？'); const dcn = await dcards.count();
+  const dcardTexts = []; for (let k = 0; k < dcn; k++) dcardTexts.push(await dcards.nth(k).innerText());
+  const dcardJoined = dcardTexts.join('\n');
+  check('★どっちがいい？ 共通の要約文: 固定は従来どおり・カスタムは「カスタムの せんたくを しました」・自由入力は出ない', dcn === 5 && dcardJoined.includes('「バナナ」を選びました') && dcardJoined.includes('「りんご」を選びました') && (dcardJoined.match(/カスタムの せんたくを しました/g) || []).length === 2 && !dcardJoined.includes(SENT), dcardJoined);
+  check('★どっちがいい？ 共通の詳細画面(全体)にも自由入力が出ない', !dcm.modals.flat().join('').includes(SENT));
+  const dtimeline = await readDownload(cp, () => cp.click('#csv-export-btn'));
+  const dtl = parseCsv(dtimeline).filter(r => r.length > 1);
+  check('★どっちがいい？ 共通CSV(7列)の要約にも自由入力が出ない・列構成は7列のまま', dtl[0].length === 7 && dtl.filter(r => r[2] === 'どっちがいい？').length >= 1 && !dtl.filter(r => r[2] === 'どっちがいい？').join('\n').includes(SENT) && dtl.filter(r => r[2] === 'どっちがいい？' && r[5] === 'カスタムの せんたくを しました').length === 2, dtl.map(r=>r.join('|')));
+  // 教材内の既存の設定画面の「きろく」一覧と、その CSV
+  await dp.reload();
+  await dp.evaluate(() => document.getElementById('settingsBtn').click());
+  await dp.waitForTimeout(400);
+  const dlist = await dp.locator('#recordList').innerText();
+  check('★どっちがいい？ 教材内の一覧: 固定は言葉・カスタムは「カスタム」・自由入力は出ない', dlist.includes('バナナ') && dlist.includes('りんご') && (dlist.match(/カスタム/g) || []).length === 2 && !dlist.includes(SENT), dlist);
+  const dcsvOld = await readDownload(dp, () => dp.evaluate(() => document.getElementById('recordCsvBtn').click()));
+  const dold = parseCsv(dcsvOld).filter(r => r.length > 1);
+  check('★どっちがいい？ 教材内の既存CSV: 列は従来の11列のまま・selectedLabel 列にカスタムの自由入力が出ない', dold[0].length === 11 && dold[0][6] === 'selectedLabel' && !dcsvOld.includes(SENT) && dold.slice(1).filter(r => r[6] === 'カスタム').length === 2 && dold[1][6] === 'バナナ', dold.map(r => r[6]));
 
   // --- みるとひろがる ---
   const hp = await ctx.newPage(); watch(hp);

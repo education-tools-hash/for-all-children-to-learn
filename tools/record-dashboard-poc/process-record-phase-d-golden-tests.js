@@ -156,6 +156,22 @@ check('既存の要約文(summary)は変わらない', (() => {
   return c.errors.length === 0 && c.records.some(r => r.summary === 'じゅんばんの活動に取り組みました（3/5）') && c.records.some(r => r.summary === 'スコア40点（正解率75%）') && c.records.some(r => r.summary.startsWith('りんごを 3こ とって とどけました'));
 })());
 
+section('9. どっちがいい？の要約・一覧・CSVの固定表示(Phase D 直し)');
+global.donomanaDotchigaRecordDetail = DC;   // ブラウザでは learning-records.html が読み込む。共通の要約はこの1か所の許可リストを使う
+const sumOf = e => { const st = new FakeStorage(); st.setItem('dotchiga_ii_log', JSON.stringify([e])); const c = dash.collectRecords({ storage: st, appIds: ['dotchiga-ii-app'], maxPerApp: 5 }); return c.records[0] && c.records[0].summary; };
+check('固定4種の要約は従来どおり「○○」を選びました', [['apple', 'りんご'], ['banana', 'バナナ'], ['dog', 'いぬ'], ['cat', 'ねこ']].every(([id, l]) => sumOf(dc('level1', 'apple_banana', id, l, 1, 1, 0)) === '「' + l + '」を選びました'));
+check('カスタムの要約は「カスタムの せんたくを しました」(自由入力を出さない)', sumOf(dc('level3', 'customLeft_customRight', 'customLeft', SENT, 1, 1, 0)) === 'カスタムの せんたくを しました');
+check('自由入力が固定の言葉に見える内容でも ID が固定でなければカスタム扱い', sumOf(dc('level3', 'customLeft_customRight', 'customLeft', 'りんご', 1, 1, 0)) === 'カスタムの せんたくを しました');
+check('selectedChoice が無い古い記録: 固定の言葉と一致するラベルだけ表示・それ以外はカスタム', sumOf({ time: iso(0), activity: 'level1', selectedLabel: 'ねこ', trialIndex: 1, trialTotal: 1 }) === '「ねこ」を選びました' && sumOf({ time: iso(0), activity: 'level1', selectedLabel: SENT, trialIndex: 1, trialTotal: 1 }) === 'カスタムの せんたくを しました');
+check('選んだものが何も無い記録は従来の文言・壊れない', sumOf({ time: iso(0), activity: 'level1', trialIndex: 1, trialTotal: 1 }) === '「どっちがいい？」に取り組みました');
+check('許可リストは1か所(FIXED_LABELS)で、過程の行と要約が同じ言葉を使う', JSON.stringify(DC.FIXED_LABELS) === JSON.stringify({ apple: 'りんご', banana: 'バナナ', dog: 'いぬ', cat: 'ねこ' }) && DC.getProcessRows(dlog[2], dlog)[0].value.includes('バナナ を選んだ') && DC.choiceSummary(dlog[0]) === '「バナナ」を選びました');
+check('一覧・教材内CSVの「えらんだもの」: 固定は言葉・カスタムは「カスタム」・自由入力は出さない', DC.choiceText(dlog[0]) === 'バナナ' && DC.choiceText(clog[0]) === 'カスタム' && !JSON.stringify([DC.choiceText(clog[0]), DC.choiceSummary(clog[1])]).includes('SENTINEL'));
+const protoE = { time: iso(0), activity: 'level1', pair: 'constructor_toString', selectedChoice: 'constructor', selectedLabel: SENT, trialIndex: 1, trialTotal: 1 };
+check('constructor 等の名前でも固定扱いにならない(自由入力は出ない)', DC.fixedLabel(protoE) === null && DC.choiceSummary(protoE) === 'カスタムの せんたくを しました' && DC.fixedChoice(protoE) === null);
+delete global.donomanaDotchigaRecordDetail;
+check('モジュールが読み込まれていない場合も自由入力は出さない(中立の文言)', sumOf(dc('level3', 'customLeft_customRight', 'customLeft', SENT, 1, 1, 0)) === '「どっちがいい？」に取り組みました');
+global.donomanaDotchigaRecordDetail = DC;
+
 console.log(`\n${pass + fail} checks run, ${pass} passed, ${fail} failed.`);
 console.log(fail === 0 ? 'ALL PASS.' : 'FAILURES PRESENT.');
 process.exit(fail === 0 ? 0 : 1);

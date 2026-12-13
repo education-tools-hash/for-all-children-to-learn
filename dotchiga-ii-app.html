@@ -2254,7 +2254,8 @@ function renderRecordList() {
     // CHOICES lookup — a Custom Choice photo can be replaced or deleted
     // later, and old records must keep showing what was actually chosen
     // at the time, not whatever now occupies that slot.
-    var choiceLabel = entry.selectedLabel || (CHOICES[entry.selectedChoice] || {}).label || entry.selectedChoice || '';
+    // 追記: カスタム選択肢の自由入力ラベルは記録の表示に出さない(固定の選択肢だけ言葉を出し、カスタムは「カスタム」)。
+    var choiceLabel = (typeof donomanaDotchigaRecordDetail !== 'undefined') ? donomanaDotchigaRecordDetail.choiceText(entry) : '';
     var inputLabel = INPUT_METHOD_LABELS[entry.inputMethod] || entry.inputMethod || '';
     li.innerHTML =
       '<span class="record-time">' + dotchigaEscapeHtml(formatRecordTime(entry.time)) + '</span>' +
@@ -2277,7 +2278,7 @@ function buildRecordsCsvRows(log) {
   log.forEach(function(entry) {
     var dt = donomanaRecordFormatCsvDateTime(entry.time);
     var cells = RECORD_CSV_COLUMNS.map(function(key) {
-      var v = (key === 'date') ? dt.date : (key === 'time') ? dt.time : entry[key];
+      var v = (key === 'date') ? dt.date : (key === 'time') ? dt.time : (key === 'selectedLabel') ? ((typeof donomanaDotchigaRecordDetail !== 'undefined') ? donomanaDotchigaRecordDetail.choiceText(entry) : '') : entry[key];
       if (v === undefined || v === null) v = '';
       v = String(v).replace(/"/g, '""');
       return /[",\n]/.test(v) ? '"' + v + '"' : v;

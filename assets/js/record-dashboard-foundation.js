@@ -1087,8 +1087,10 @@
     // {date, time, activity, category, pair, selectedChoice, selectedLabel,
     //  inputMethod, trialIndex, trialTotal, dwellDuration}
     normalize: function (e) {
-      var label = e.selectedLabel || e.selectedChoice || '';
-      var summary = label ? ('「' + label + '」を選びました') : '「どっちがいい？」に取り組みました';
+      // 自由入力(カスタム選択肢のラベル)は要約に出さない。固定の許可リストは assets/js/dotchiga-ii-record-detail.js の1か所で持つ。
+      var summary = (typeof donomanaDotchigaRecordDetail !== 'undefined' && donomanaDotchigaRecordDetail.choiceSummary)
+        ? donomanaDotchigaRecordDetail.choiceSummary(e)
+        : '「どっちがいい？」に取り組みました';
       var metrics = {};
       if (typeof e.trialIndex === 'number') metrics.trialIndex = e.trialIndex;
       if (typeof e.trialTotal === 'number') metrics.trialTotal = e.trialTotal;

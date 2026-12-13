@@ -28,6 +28,8 @@ global.donomanaKanaRecordDetail = require(path.join(REPO_ROOT, 'assets', 'js', '
 global.donomanaOkaneRecordDetail = require(path.join(REPO_ROOT, 'assets', 'js', 'okane-record-detail.js'));
 global.donomanaTokeiRecordDetail = require(path.join(REPO_ROOT, 'assets', 'js', 'tokei-record-detail.js'));
 global.donomanaShiritori2RecordDetail = require(path.join(REPO_ROOT, 'assets', 'js', 'shiritori2-record-detail.js'));
+// ブラウザでは learning-records.html が読み込む、どっちがいい？の表示用モジュール(要約文の固定表示に使う)
+global.donomanaDotchigaRecordDetail = require(path.join(REPO_ROOT, 'assets', 'js', 'dotchiga-ii-record-detail.js'));
 const dash = require(path.join(REPO_ROOT, 'assets', 'js', 'record-dashboard-foundation.js'));
 const { FakeStorage, GOLDEN, CORRUPT_RAW_VALUES, XSS_STRINGS, LEAK_MARKER } = require('./fixtures.js');
 
@@ -278,7 +280,12 @@ section('10. XSS fixtures (plain-text summary, no HTML construction)');
     check(`3 records collected for XSS fixture ${JSON.stringify(xss)}`, result.records.length === 3);
     result.records.forEach(r => {
       check(`${r.appId}: summary is typeof string even with XSS fixture`, typeof r.summary === 'string');
-      check(`${r.appId}: XSS fixture round-trips as plain literal text (module builds no HTML)`, r.summary.indexOf(xss) !== -1, r.summary);
+      if (r.appId === 'dotchiga-ii-app') {
+        // Phase D 直し: カスタム選択肢の自由入力ラベルは要約に出さない(固定表示)。エスケープの確認は他の2教材で従来どおり残す。
+        check(`${r.appId}: free-text custom label is NOT shown in the summary (fixed wording instead)`, r.summary.indexOf(xss) === -1 && r.summary === 'カスタムの せんたくを しました', r.summary);
+      } else {
+        check(`${r.appId}: XSS fixture round-trips as plain literal text (module builds no HTML)`, r.summary.indexOf(xss) !== -1, r.summary);
+      }
     });
   });
   // 静的チェック: モジュール自体がeval/Function/innerHTMLを一切使わない(§52)。

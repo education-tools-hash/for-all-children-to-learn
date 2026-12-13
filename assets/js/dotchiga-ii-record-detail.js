@@ -38,14 +38,35 @@
   function secText(ms) { return (Math.round(ms / 100) / 10).toFixed(1); }
 
   // 組み込みの固定ペアの選択なら { left, right, chosen }（表示用の固定の言葉）、それ以外は null（カスタム扱い）。
+  function hasOwn(k) { return Object.prototype.hasOwnProperty.call(FIXED, k); }
   function fixedChoice(e) {
     if (!e || typeof e.pair !== 'string' || typeof e.selectedChoice !== 'string') return null;
     var ids = e.pair.split('_');
-    if (ids.length !== 2 || !FIXED[ids[0]] || !FIXED[ids[1]] || ids[0] === ids[1]) return null;
+    if (ids.length !== 2 || !hasOwn(ids[0]) || !hasOwn(ids[1]) || ids[0] === ids[1]) return null;
     if (ids.indexOf(e.selectedChoice) < 0) return null;
     return { left: FIXED[ids[0]], right: FIXED[ids[1]], chosen: FIXED[e.selectedChoice] };
   }
   function isCustom(e) { return fixedChoice(e) === null; }
+
+  // 要約文・一覧・CSV 用: 選んだものの固定の言葉(許可リスト FIXED の値)だけを返す。自由入力は返さない。
+  // 組み込みの ID(selectedChoice)で決める。ID が無い古い記録だけ、ラベルが許可リストの値と完全一致するときに限り使う。
+  function fixedLabel(e) {
+    if (!e || typeof e !== 'object') return null;
+    var id = e.selectedChoice;
+    if (typeof id === 'string' && id) return Object.prototype.hasOwnProperty.call(FIXED, id) ? FIXED[id] : null;
+    var l = e.selectedLabel;
+    if (typeof l === 'string') { for (var k in FIXED) { if (Object.prototype.hasOwnProperty.call(FIXED, k) && FIXED[k] === l) return l; } }
+    return null;
+  }
+  function hasAnyChoice(e) { return !!e && typeof e === 'object' && ((typeof e.selectedLabel === 'string' && e.selectedLabel !== '') || (typeof e.selectedChoice === 'string' && e.selectedChoice !== '')); }
+  // 共通の学習のきろくの要約文
+  function choiceSummary(e) {
+    var f = fixedLabel(e);
+    if (f) return '「' + f + '」を選びました';
+    return hasAnyChoice(e) ? 'カスタムの せんたくを しました' : '「どっちがいい？」に取り組みました';
+  }
+  // 教材内の一覧・教材内CSVの「えらんだもの」(カスタムは言葉を出さない)
+  function choiceText(e) { var f = fixedLabel(e); return f ? f : (hasAnyChoice(e) ? 'カスタム' : ''); }
 
   function groupSessions(log) {
     var out = [], cur = null, last = null, lastT = null;
@@ -126,7 +147,7 @@
   }
   return {
     VERSION: VERSION, SECTION_TITLE: SECTION_TITLE, CSV_PROCESS_HEADER: CSV_PROCESS_HEADER, CSV_PROCESS_JOINER: CSV_PROCESS_JOINER,
-    ROW_CAP: ROW_CAP, CUSTOM_TEXT: CUSTOM_TEXT, groupSessions: groupSessions, fixedChoice: fixedChoice, isCustom: isCustom,
+    ROW_CAP: ROW_CAP, CUSTOM_TEXT: CUSTOM_TEXT, groupSessions: groupSessions, fixedChoice: fixedChoice, isCustom: isCustom, fixedLabel: fixedLabel, choiceSummary: choiceSummary, choiceText: choiceText, FIXED_LABELS: FIXED,
     getSessionRows: getSessionRows, getProcessRows: getProcessRows, getDetailRows: getProcessRows, summaryText: summaryText,
     processCsvText: processCsvText, processCsvCells: processCsvCells, CSV_HEADER: CSV_HEADER,
     formatCsvDateTime: formatCsvDateTime, buildDetailCsvRows: buildDetailCsvRows
