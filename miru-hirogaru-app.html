@@ -1184,6 +1184,8 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-D: 過程行・CSVの文言は共通「学習のきろく」と同一モジュール -->
+<script src="assets/js/miru-hirogaru-record-detail.js"></script>
 <script>
 /* =====================================================================
    Toy definitions (Phase M8 Engagement Redesign — "おとのなる ふしぎな
@@ -2162,6 +2164,28 @@ function summarizeSession(sess) {
     lines: ['活動時間：約' + Math.max(1, Math.round(durationMs / 1000)) + '秒 ／ 反応回数：' + sess.entries.length + '回 ／ 主な入力：' + (INPUT_LABEL[mainInput] || mainInput)]
   };
 }
+// LEARNING-RECORD-PROCESS-PHASE-D: 「はんのうの かてい」。束ね方・文言は学習のきろくと同一モジュール(保存形式は変えない)。
+var PROCESS_ROWS_MAX = 30;
+function appendProcessRows(item, sess) {
+  var mod = window.donomanaMiruHirogaruRecordDetail;
+  if (!mod) return;
+  var rows = mod.getSessionRows(sess.entries);
+  if (!rows.length) return;
+  var head = document.createElement('div');
+  head.style.fontWeight = '700';
+  head.textContent = mod.SECTION_TITLE;
+  item.appendChild(head);
+  rows.slice(0, PROCESS_ROWS_MAX).forEach(function(r) {
+    var p = document.createElement('div');
+    p.textContent = r.label + ' ' + r.value;
+    item.appendChild(p);
+  });
+  if (rows.length > PROCESS_ROWS_MAX) {
+    var more = document.createElement('div');
+    more.textContent = 'ほか ' + (rows.length - PROCESS_ROWS_MAX) + 'こ';
+    item.appendChild(more);
+  }
+}
 function renderRecords() {
   var sessions = groupIntoSessions(readLog()).reverse();
   var list = document.getElementById('recordsList');
@@ -2185,6 +2209,7 @@ function renderRecords() {
     title.textContent = (s.dateStr ? s.dateStr + '　' : '') + s.title;
     item.appendChild(title);
     s.lines.forEach(function(line) { var p = document.createElement('div'); p.textContent = line; item.appendChild(p); });
+    appendProcessRows(item, sessions[i]);
     list.appendChild(item);
   }
   showMoreBtn.hidden = recordsShowAll || sessions.length <= RECORDS_SHOW_INITIAL;
@@ -2194,7 +2219,7 @@ document.getElementById('recordsShowMoreBtn').addEventListener('click', function
   if (scanMode) refreshSwitchScanItems();
 });
 
-var CSV_HEADERS = ['日付', '時刻', 'レベル', '対象', '入力方法', '反応時間ms', '注視時間ms', '反応回数'];
+var CSV_HEADERS = ['日付', '時刻', 'レベル', '対象', '入力方法', '反応時間ms', '注視時間ms', '反応回数', 'はんのうのかてい'];
 var INPUT_METHOD_LABEL = { touch: 'タッチ', click: 'タッチ', gaze: 'しせん', switch: 'スイッチ', keyboard: 'キーボード' };
 function csvEscape(value) {
   var s = (value === null || value === undefined) ? '' : String(value);
@@ -2203,7 +2228,9 @@ function csvEscape(value) {
 }
 function buildRecordsCsvRows() {
   var rows = [CSV_HEADERS.slice()];
-  readLog().forEach(function(e) {
+  var logAll = readLog();
+  var processCells = window.donomanaMiruHirogaruRecordDetail ? window.donomanaMiruHirogaruRecordDetail.processCsvCells(logAll) : [];
+  logAll.forEach(function(e, idx) {
     var dt = donomanaRecordFormatCsvDateTime(e.time);
     rows.push([
       dt.date,
@@ -2213,7 +2240,8 @@ function buildRecordsCsvRows() {
       INPUT_METHOD_LABEL[e.inputMethod] || e.inputMethod,
       e.responseTime,
       (e.dwellDuration === null || e.dwellDuration === undefined) ? '' : e.dwellDuration,
-      e.activationCount
+      e.activationCount,
+      processCells[idx] || ''
     ]);
   });
   return rows;

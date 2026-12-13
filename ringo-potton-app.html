@@ -1235,6 +1235,12 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-D: 教材内の「📋 きろく」(先生・支援者向け)。過程行・CSVの文言は共通「学習のきろく」と同一モジュール -->
+<script src="assets/js/ringo-potton-record-detail.js"></script>
+<script src="assets/js/process-record-viewer.js"></script>
+<script>
+try { donomanaProcessRecordViewer.mount({ key: 'ringo_potton_log', mod: window.donomanaRingoPottonRecordDetail, csvPrefix: 'ringo-potton-kiroku', title: 'りんごポットン きろく' }); } catch (e) { /* 記録表示の失敗は遊びに影響させない */ }
+</script>
 <script>
 (function () {
   'use strict';
@@ -1672,6 +1678,16 @@ function donomanaRecordFormatTracingLevel(level) {
   function recordCount() {
     try { return (typeof donomanaRecordReadLog === 'function') ? donomanaRecordReadLog(RECORD_KEY).length : 0; } catch (e) { return 0; }
   }
+  /* LEARNING-RECORD-PROCESS-PHASE-D: 活動中の出来事の順序(固定コードのみ)。ta/tb/tm=りんご/バナナ/みかんをとった、
+     d=ほかのくだものをとった、u=じぶんでもどした、f=かえされた(refusal)。上限 EVENT_CAP を超えた分は件数だけ数える。
+     記録の失敗・欠落は遊びに影響させない(try/catch)。既存の集計フィールドの意味は変えない。 */
+  var EVENT_CAP = 60;
+  function recEvent(code) {
+    try {
+      if (!S.events) { S.events = []; S.eventsOmitted = 0; }
+      if (S.events.length < EVENT_CAP) S.events.push(code); else S.eventsOmitted++;
+    } catch (e) { /* ignore */ }
+  }
   function saveActivityRecord() {
     try {
       if (typeof donomanaRecordCreate !== 'function' || typeof donomanaRecordAddLog !== 'function') return;
@@ -1692,6 +1708,7 @@ function donomanaRecordFormatTracingLevel(level) {
         harvested: harvested(),                                   // apples in the basket at delivery (= goal today)
         durationSec: Math.round((now() - S.startedAt) / 100) / 10 // from「はじめる」/「もう いちど」to the delivery; never shown as a score
       };
+      if (S.events && S.events.length) { payload.events = S.events.slice(); if (S.eventsOmitted > 0) payload.eventsOmitted = S.eventsOmitted; }   // Phase D: 出来事の順序(固定コード)
       if (kindsActive()) {                                        // 「くだものを 2 しゅるい」and「2しゅるい ぴったり」only: how many of each kind were asked for and delivered (0 = not asked for)
         payload.kindBanana = countOf('banana'); payload.kindMikan = countOf('mikan'); payload.kindApple = countOf('apple');
       }
@@ -1937,6 +1954,7 @@ function donomanaRecordFormatTracingLevel(level) {
     S.lastGoal = active.goal;                 // the activity is now starting: a restart, "again" or whole-screen again all avoid this value next time
     S.startedAt = now();                      // the learning record's durationSec counts from here (this activity only)
     S.items = []; S.basketOrder = []; S.refusals = 0; S.returning = false;
+    S.events = []; S.eventsOmitted = 0;          // LEARNING-RECORD-PROCESS-PHASE-D: 出来事の順序(この活動だけ)
     active.req = kindsActive() ? drawKinds(active.goal) : null;   // 「くだものを 2 しゅるい」: which two kinds, and how many of each, is drawn here
     var plan = fruitPlan(active.goal), nApples = active.req ? 0 : active.goal + plan.extra;   // level extra: more apples than asked, and a frame for each of them
     if (active.req) shareExtras(active.req, plan.extra);          // q.t per kind (no extras in the level kinds2)
@@ -2015,6 +2033,7 @@ function donomanaRecordFormatTracingLevel(level) {
     var a = S.items[id];
     if (!a || a.status !== 'falling') return;
     a.status = 'landed';
+    recEvent(isTarget(a) ? (a.kind === 'banana' ? 'tb' : a.kind === 'mikan' ? 'tm' : 'ta') : 'd');
     S.basketOrder.push(a.id);
     S.flyers.forEach(function (f) { if (f.parentNode) f.parentNode.removeChild(f); }); S.flyers = [];
     var n = harvested();
@@ -2104,6 +2123,7 @@ function donomanaRecordFormatTracingLevel(level) {
     S.phase = 'refusing';
     S.acceptAt = Infinity;
     S.refusals++;
+    recEvent('f');
     var rid = S.runId;
     render();
     stopSpeech();                                   // the farmer's words never overlap the counting or the request
@@ -2185,6 +2205,7 @@ function donomanaRecordFormatTracingLevel(level) {
     var a = S.items[id];
     if (!a || !isTarget(a) || a.status !== 'landed') return;
     var slotEl = slotsEl.children[a.slot];
+    recEvent('u');
     a.status = 'returning';                         // synchronous: any further event for this apple is now ignored
     S.acceptAt = Infinity;                          // re-opened only when it is back on the tree
     var bi = S.basketOrder.indexOf(a.id); if (bi >= 0) S.basketOrder.splice(bi, 1);

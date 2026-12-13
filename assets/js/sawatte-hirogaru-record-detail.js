@@ -159,6 +159,43 @@
     return rows;
   }
 
+  // ────────────────────────────────────────────────────────────
+  //  過程行(Phase LEARNING-RECORD-PROCESS-PHASE-D)。保存形式（trace の形・上限）は変えない。
+  //  1活動=1記録の payload から「どう参加したか」を言葉にする。座標は一切言葉にしない。
+  //   ・ながれ: タップ N かい・スワイプ M かい（payload の回数）
+  //   ・じゅんばん: trace が有効なときだけ、操作を時刻順に「タップ → スワイプ …」と並べる（時刻は秒）
+  //  trace が無い（既定はOFF）・古い記録でも、ながれの行だけが出て壊れない。
+  // ────────────────────────────────────────────────────────────
+  var PROCESS_STEP_CAP = 30;
+  var SECTION_TITLE = 'そうさの ながれ';
+  var CSV_PROCESS_HEADER = 'そうさのながれ';
+  var CSV_PROCESS_JOINER = ' / ';
+  function secText(ms) { return (Math.round(ms / 100) / 10).toFixed(1); }
+  function processSteps(trace) {
+    var steps = [];
+    for (var i = 0; i < trace.taps.length; i += 3) steps.push({ kind: 'タップ', t: trace.taps[i + 2] });
+    trace.swipes.forEach(function (stroke) { steps.push({ kind: 'スワイプ', t: stroke[2] }); });
+    steps.sort(function (a, b) { return a.t - b.t; });
+    return steps;
+  }
+  function getProcessRows(entry) {
+    var payload = (entry && typeof entry === 'object' && entry.payload && typeof entry.payload === 'object') ? entry.payload : null;
+    if (!payload) return [];
+    var rows = [];
+    var hasCounts = typeof payload.tapCount === 'number' && typeof payload.swipeCount === 'number';
+    if (hasCounts) rows.push({ label: 'ながれ', value: 'タップ ' + payload.tapCount + 'かい・スワイプ ' + payload.swipeCount + 'かい' });
+    if (isValidTrace(payload.trace)) {
+      var steps = processSteps(payload.trace);
+      if (steps.length) {
+        var shown = steps.slice(0, PROCESS_STEP_CAP).map(function (s) { return s.kind + '(' + secText(s.t) + 'びょう)'; });
+        rows.push({ label: 'じゅんばん', value: shown.join(' → ') });
+        if (steps.length > PROCESS_STEP_CAP) rows.push({ label: 'ほか', value: (steps.length - PROCESS_STEP_CAP) + ' かいは きろくしていません' });
+      }
+    }
+    return rows;
+  }
+  function processCsvText(rows) { return (rows || []).map(function (r) { return r.label + ' ' + r.value; }).join(CSV_PROCESS_JOINER); }
+
   // Common Timeline一覧の1行summary（Level 1）。個人情報・自由入力を含まない
   // （record-dashboard-foundation.js冒頭方針と同一原則）。
   function summaryText(payload) {
@@ -175,7 +212,7 @@
   //  Cross-App Contract §34/§35）。
   // ────────────────────────────────────────────────────────────
 
-  var CSV_HEADER_SUMMARY = ['日付', '時刻', '教材', 'モード', '活動時間（秒）', '操作回数', 'タップ回数', 'スワイプ回数', '操作方法', '音', '刺激の強さ', 'エフェクトの太さ', '効果音', '軌跡記録'];
+  var CSV_HEADER_SUMMARY = ['日付', '時刻', '教材', 'モード', '活動時間（秒）', '操作回数', 'タップ回数', 'スワイプ回数', '操作方法', '音', '刺激の強さ', 'エフェクトの太さ', '効果音', '軌跡記録', CSV_PROCESS_HEADER];
   var CSV_HEADER_TRACE = ['日付', '時刻', 'セッションID', '操作番号', '種類', '点番号', 'X座標（相対位置）', 'Y座標（相対位置）', '経過ミリ秒'];
 
   function buildSummaryCsvRows(log) {
@@ -202,7 +239,8 @@
         INTENSITY_LABEL[payload.intensity] || payload.intensity || '',
         EFFECT_WIDTH_LABEL[payload.effectWidth] || payload.effectWidth || '',
         EFFECT_SOUND_LABEL[payload.effectSound] || payload.effectSound || '',
-        isValidTrace(payload.trace) ? 'あり' : 'なし'
+        isValidTrace(payload.trace) ? 'あり' : 'なし',
+        processCsvText(getProcessRows(entry))
       ]);
     });
     return rows;
@@ -246,6 +284,12 @@
     formatCsvDateTime: formatCsvDateTime,
     isValidTrace: isValidTrace,
     getDetailRows: getDetailRows,
+    SECTION_TITLE: SECTION_TITLE,
+    CSV_PROCESS_HEADER: CSV_PROCESS_HEADER,
+    CSV_PROCESS_JOINER: CSV_PROCESS_JOINER,
+    PROCESS_STEP_CAP: PROCESS_STEP_CAP,
+    getProcessRows: getProcessRows,
+    processCsvText: processCsvText,
     summaryText: summaryText,
     CSV_HEADER_SUMMARY: CSV_HEADER_SUMMARY,
     CSV_HEADER_TRACE: CSV_HEADER_TRACE,

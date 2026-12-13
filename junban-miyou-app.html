@@ -1129,6 +1129,8 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-D: 過程行・CSVの文言は共通「学習のきろく」と同一モジュール -->
+<script src="assets/js/junban-record-detail.js"></script>
 <script>
 'use strict';
 
@@ -2074,6 +2076,28 @@ function summarizeSession(sess) {
     lines: ['活動時間：約' + Math.max(1, Math.round(durationMs / 1000)) + '秒 ／ のせた回数：' + sess.entries.length + '回 ／ 主な入力：' + (INPUT_LABEL[mainInput] || mainInput)]
   };
 }
+// LEARNING-RECORD-PROCESS-PHASE-D: 「じゅんばんの かてい」。束ね方・文言は学習のきろくと同一モジュール(保存形式は変えない)。
+var PROCESS_ROWS_MAX = 30;
+function appendProcessRows(item, sess) {
+  var mod = window.donomanaJunbanRecordDetail;
+  if (!mod) return;
+  var rows = mod.getSessionRows(sess.entries);
+  if (!rows.length) return;
+  var head = document.createElement('div');
+  head.style.fontWeight = '700';
+  head.textContent = mod.SECTION_TITLE;
+  item.appendChild(head);
+  rows.slice(0, PROCESS_ROWS_MAX).forEach(function(r) {
+    var p = document.createElement('div');
+    p.textContent = r.label + ' ' + r.value;
+    item.appendChild(p);
+  });
+  if (rows.length > PROCESS_ROWS_MAX) {
+    var more = document.createElement('div');
+    more.textContent = 'ほか ' + (rows.length - PROCESS_ROWS_MAX) + 'こ';
+    item.appendChild(more);
+  }
+}
 function renderRecords() {
   var sessions = groupIntoSessions(readLog()).reverse();
   var list = document.getElementById('recordsList');
@@ -2097,6 +2121,7 @@ function renderRecords() {
     title.textContent = (s.dateStr ? s.dateStr + '　' : '') + s.title;
     item.appendChild(title);
     s.lines.forEach(function(line) { var p = document.createElement('div'); p.textContent = line; item.appendChild(p); });
+    appendProcessRows(item, sessions[i]);
     list.appendChild(item);
   }
   showMoreBtn.hidden = recordsShowAll || sessions.length <= RECORDS_SHOW_INITIAL;
@@ -2106,7 +2131,7 @@ document.getElementById('recordsShowMoreBtn').addEventListener('click', function
   if (scanMode) refreshSwitchScanItems();
 });
 
-var CSV_HEADERS = ['日付', '時刻', 'レベル', 'なかま', 'じゅんばん', 'ぜんたい数', '入力方法', '反応時間ms', '注視時間ms', 'trial'];
+var CSV_HEADERS = ['日付', '時刻', 'レベル', 'なかま', 'じゅんばん', 'ぜんたい数', '入力方法', '反応時間ms', '注視時間ms', 'trial', 'じゅんばんのかてい'];
 function csvEscape(value) {
   var s = (value === null || value === undefined) ? '' : String(value);
   if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
@@ -2117,13 +2142,16 @@ function csvEscape(value) {
 // (旧formatRecordDateTimeFull()の単一「日時」列はExcelで#######になる不具合があった)。
 function buildRecordsCsvRows() {
   var rows = [CSV_HEADERS.slice()];
-  readLog().forEach(function(e) {
+  var logAll = readLog();
+  var processCells = window.donomanaJunbanRecordDetail ? window.donomanaJunbanRecordDetail.processCsvCells(logAll) : [];
+  logAll.forEach(function(e, idx) {
     var dt = donomanaRecordFormatCsvDateTime(e.time);
     rows.push([
       dt.date, dt.time, e.level, e.passenger, e.sequenceIndex, e.sequenceLength,
       INPUT_LABEL[e.inputMethod] || e.inputMethod, e.responseTime,
       (e.dwellDuration === null || e.dwellDuration === undefined) ? '' : e.dwellDuration,
-      e.trialIndex
+      e.trialIndex,
+      processCells[idx] || ''
     ]);
   });
   return rows;

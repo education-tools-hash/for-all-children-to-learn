@@ -95,7 +95,66 @@
   //  CSV
   // ────────────────────────────────────────────────────────────
 
-  var CSV_HEADER = ['日付', '時刻', '釣れた魚', '大きさ', 'まきとり方法', 'まきとる量', 'まきとる速さ', 'うごく はやさ', '所要時間(秒)'];
+  // ────────────────────────────────────────────────────────────
+  //  過程行(Phase LEARNING-RECORD-PROCESS-PHASE-D)。保存形式は変えない。sakana-tsuri_records は
+  //  「1試行=1レコード」で、payload.sessionId が同じ試行を1回の活動(ページを開いてから)にまとめる。
+  //  過程行は、その活動の最後の試行の記録にだけ付く。教材内「きろく」・共通詳細・CSVとも同じ。
+  //  sessionId の無い古い記録は過程行が出ないだけ(壊れない)。正解・不正解の語は作らない。
+  // ────────────────────────────────────────────────────────────
+
+  var PROCESS_ROW_CAP = 60;
+  var SECTION_TITLE = 'つりの かてい';
+  var CSV_PROCESS_HEADER = 'つりのかてい';
+  var CSV_PROCESS_JOINER = ' / ';
+
+  function sessionIdOf(e) {
+    var p = (e && typeof e === 'object' && e.payload && typeof e.payload === 'object') ? e.payload : null;
+    return (p && typeof p.sessionId === 'string' && p.sessionId !== '') ? p.sessionId : null;
+  }
+  function trialProcessRow(e, n) {
+    var p = e.payload || {};
+    var desc = (fishSizeLabel(p.caughtSize) + ' ' + fishTypeLabel(p.caughtColor)).trim() || 'さかな';
+    var v = desc + 'を つった';
+    if (typeof p.durationMs === 'number' && isFinite(p.durationMs) && p.durationMs >= 0) v += '（' + Math.round(p.durationMs / 1000) + 'びょう）';
+    var tn = (typeof p.trialNumber === 'number' && isFinite(p.trialNumber)) ? p.trialNumber : n;
+    return { label: tn + 'かいめ', value: v };
+  }
+  // log 内で、同じ sessionId の試行をまとめる。戻り値: [{ sessionId, idxs:[log上の位置] }]（初出順）
+  function groupSessions(log) {
+    var order = [], by = {};
+    (Array.isArray(log) ? log : []).forEach(function (e, idx) {
+      var sid = sessionIdOf(e);
+      if (sid === null) return;
+      if (!by[sid]) { by[sid] = { sessionId: sid, idxs: [] }; order.push(sid); }
+      by[sid].idxs.push(idx);
+    });
+    return order.map(function (sid) { return by[sid]; });
+  }
+  function sessionProcessRows(log, g) {
+    var rows = g.idxs.slice(0, PROCESS_ROW_CAP).map(function (i, k) { return trialProcessRow(log[i], k + 1); });
+    if (g.idxs.length > PROCESS_ROW_CAP) rows.push({ label: 'ほか', value: (g.idxs.length - PROCESS_ROW_CAP) + ' かいは きろくしていません' });
+    return rows;
+  }
+  function sameEntry(a, b) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b); }
+  // allRecords は同じ教材の全記録(保存順)。その記録が活動の最後の試行のときだけ過程行を返す。
+  function getProcessRows(entry, allRecords) {
+    if (sessionIdOf(entry) === null || !Array.isArray(allRecords)) return [];
+    var gs = groupSessions(allRecords);
+    for (var i = 0; i < gs.length; i++) {
+      var last = gs[i].idxs[gs[i].idxs.length - 1];
+      if (sameEntry(allRecords[last], entry)) return sessionProcessRows(allRecords, gs[i]);
+    }
+    return [];
+  }
+  function processCsvText(rows) { return (rows || []).map(function (r) { return r.label + ' ' + r.value; }).join(CSV_PROCESS_JOINER); }
+  function processCsvCells(log) {
+    var cells = new Array(Array.isArray(log) ? log.length : 0);
+    for (var i = 0; i < cells.length; i++) cells[i] = '';
+    groupSessions(log).forEach(function (g) { cells[g.idxs[g.idxs.length - 1]] = processCsvText(sessionProcessRows(log, g)); });
+    return cells;
+  }
+
+  var CSV_HEADER = ['日付', '時刻', '釣れた魚', '大きさ', 'まきとり方法', 'まきとる量', 'まきとる速さ', 'うごく はやさ', '所要時間(秒)', CSV_PROCESS_HEADER];
 
   function formatCsvDateTime(timeValue) {
     if (timeValue === null || timeValue === undefined || timeValue === '') return { date: '', time: '' };
@@ -112,7 +171,8 @@
   // そのまま渡す）。各entryはdonomanaRecordCreate()の正規Core Schema形そのもの。
   function buildDetailCsvRows(log) {
     var rows = [CSV_HEADER.slice()];
-    (log || []).forEach(function (entry) {
+    var processCells = processCsvCells(log);
+    (log || []).forEach(function (entry, entryIdx) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
       var payload = (entry.payload && typeof entry.payload === 'object') ? entry.payload : {};
       var dt = formatCsvDateTime(entry.timestamp);
@@ -126,7 +186,8 @@
         reelGainLabel(payload.reelGainPreset),
         reelSpeedLabel(payload.reelSpeedPreset),
         (payload.reelMethod === 'timing') ? timingSpeedLabel(payload.timingSpeed) : '',
-        durSec
+        durSec,
+        processCells[entryIdx] || ''
       ]);
     });
     return rows;
@@ -149,6 +210,14 @@
     summaryText: summaryText,
     formatDuration: formatDuration,
     getDetailRows: getDetailRows,
+    SECTION_TITLE: SECTION_TITLE,
+    CSV_PROCESS_HEADER: CSV_PROCESS_HEADER,
+    CSV_PROCESS_JOINER: CSV_PROCESS_JOINER,
+    PROCESS_ROW_CAP: PROCESS_ROW_CAP,
+    groupSessions: groupSessions,
+    getProcessRows: getProcessRows,
+    processCsvText: processCsvText,
+    processCsvCells: processCsvCells,
     CSV_HEADER: CSV_HEADER,
     formatCsvDateTime: formatCsvDateTime,
     buildDetailCsvRows: buildDetailCsvRows

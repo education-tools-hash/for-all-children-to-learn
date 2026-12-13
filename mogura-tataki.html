@@ -1735,6 +1735,12 @@ function donomanaRecordFormatTracingLevel(level) {
 }
 </script>
 <!-- /learning-record-foundation-js -->
+<!-- LEARNING-RECORD-PROCESS-PHASE-D: 教材内の「📋 きろく」(先生・支援者向け)。過程行・CSVの文言は共通「学習のきろく」と同一モジュール -->
+<script src="assets/js/mogura-tataki-record-detail.js"></script>
+<script src="assets/js/process-record-viewer.js"></script>
+<script>
+try { donomanaProcessRecordViewer.mount({ key: 'mogura_v3', mod: window.donomanaMoguraRecordDetail, csvPrefix: 'mogura-tataki-kiroku', title: 'もぐらたたき きろく', newestFirst: true, whenOf: function (e) { return (e && typeof e.date === 'string') ? e.date : ''; } }); } catch (e) { /* 記録表示の失敗は遊びに影響させない */ }
+</script>
 <script>
 // ════════════════════════════════════
 //  DATA
@@ -1783,6 +1789,7 @@ let G={
   misses:0,    // モグラが逃げた（見逃した）回数
   fumbles:0,   // モグラのいない穴を空打ちした回数
   combo:0, maxCombo:0,
+  ev:'', evOmitted:0,   // LEARNING-RECORD-PROCESS-PHASE-D: 1回ごとの結果の順序(固定の1文字コード)と、上限を超えて記録しなかった数
   elapsed:0, timeLeft:30, gameTime:30,
   mode:'time', countGoal:10,
   diff:'easy', holes:9,
@@ -2072,7 +2079,7 @@ function countdown(){
 }
 function startGame(){
   G.phase='playing';
-  G.score=0;G.hits=0;G.misses=0;G.fumbles=0;G.combo=0;G.maxCombo=0;G.elapsed=0;
+  G.score=0;G.hits=0;G.misses=0;G.fumbles=0;G.combo=0;G.maxCombo=0;G.elapsed=0;G.ev='';G.evOmitted=0;
   G.moles=new Map();
   if(G.mode==='time')G.timeLeft=G.gameTime;
   resetBoard();updUI();snd('start');
@@ -2133,7 +2140,7 @@ function spawnMole(){
     if(G.moles.get(idx) !== entry) return;
     G.moles.delete(idx);
     hideM(idx);
-    if(kind==='normal'){ G.misses++; G.combo=0; updUI(); }
+    if(kind==='normal'){ G.misses++; G.combo=0; evAdd('e'); updUI(); }
     // bonus/penalty が逃げたら既存タイマーチェーンが拾うので直接呼ばない
     // → schedSpawn が次サイクルで枠を補充する
   }, stay);
@@ -2179,7 +2186,7 @@ function activate(i){
     hit(i, entry);
   } else {
     // 空打ち
-    G.fumbles++;
+    G.fumbles++; evAdd('f');
     missEff(getH(i));
     snd('miss');
     updUI();
@@ -2212,6 +2219,7 @@ function hit(i, entry){
   }
 
   // スコア処理
+  evAdd(kind==='bonus'?'b':kind==='penalty'?'p':'h');
   if(kind==='bonus'){
     G.score += BONUS_PTS;
     G.hits++; G.combo++; if(G.combo>G.maxCombo) G.maxCombo=G.combo;
@@ -2408,6 +2416,10 @@ document.addEventListener('touchmove',cancelTouchDwell,{passive:true});
 //  RECORD
 // ════════════════════════════════════
 const SKEY='mogura_v3';
+// LEARNING-RECORD-PROCESS-PHASE-D: h=あたり e=にげられた f=からうち b=きん p=わる。上限60を超えた分は件数だけ数える。
+// 記録の失敗は遊びに影響させない。既存の集計(score/hits/misses/…)の意味は変えない。
+const EV_CAP=60;
+function evAdd(c){try{if(G.ev.length<EV_CAP)G.ev+=c;else G.evOmitted++;}catch(e){}}
 function saveRec(){
   const appeared=G.hits+G.misses;
   const rate=appeared>0?Math.round(G.hits/appeared*100):0;
@@ -2422,6 +2434,7 @@ function saveRec(){
     goal:G.mode==='count'?G.countGoal:null,holes:G.holes,
     schemaVersion:1,
   };
+  if(G.ev){rec.ev=G.ev;if(G.evOmitted>0)rec.evOmitted=G.evOmitted;}
   const rs=loadRecs();rs.unshift(rec);if(rs.length>60)rs.length=60;
   donomanaRecordWriteLog(SKEY,rs);
 }

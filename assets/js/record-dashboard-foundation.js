@@ -899,6 +899,23 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 実体はassets/js/junban-record-detail.js(App-localの「きろく」と共有)。記録は1ステップ=1件なので、活動への束ねには同じ教材の全記録が要る。
+    detailsNeedAllRecords: true,
+    getDetails: function (e, allRecords) {
+      return (typeof donomanaJunbanRecordDetail !== 'undefined') ? donomanaJunbanRecordDetail.getProcessRows(e, allRecords) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaJunbanRecordDetail === 'undefined') return [];
+      var D = donomanaJunbanRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 じゅんばんにみようのきろくをCSVで保存',
+          filenamePrefix: 'junban-miyou-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     // {time, level, passenger, sequenceIndex, sequenceLength, inputMethod,
     //  responseTime, dwellDuration, trialIndex}
     normalize: function (e) {
@@ -1050,6 +1067,23 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 実体はassets/js/dotchiga-ii-record-detail.js(教材内「きろく」と共有)。自由入力(カスタム)のラベルは過程行・CSVに出さない。
+    detailsNeedAllRecords: true,
+    getDetails: function (e, allRecords) {
+      return (typeof donomanaDotchigaRecordDetail !== 'undefined') ? donomanaDotchigaRecordDetail.getProcessRows(e, allRecords) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaDotchigaRecordDetail === 'undefined') return [];
+      var D = donomanaDotchigaRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 どっちがいい？のきろくをCSVで保存',
+          filenamePrefix: 'dotchiga-ii-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     // {date, time, activity, category, pair, selectedChoice, selectedLabel,
     //  inputMethod, trialIndex, trialTotal, dwellDuration}
     normalize: function (e) {
@@ -1078,6 +1112,23 @@
     structure: 'flat',
     privacyLevel: 'low', // targetはapp-authoredの固定semantic label(実装コメントで確認済み)
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 実体はassets/js/miru-hirogaru-record-detail.js(App-localの「きろく」と共有)。
+    detailsNeedAllRecords: true,
+    getDetails: function (e, allRecords) {
+      return (typeof donomanaMiruHirogaruRecordDetail !== 'undefined') ? donomanaMiruHirogaruRecordDetail.getProcessRows(e, allRecords) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaMiruHirogaruRecordDetail === 'undefined') return [];
+      var D = donomanaMiruHirogaruRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 みるとひろがるのきろくをCSVで保存',
+          filenamePrefix: 'miru-hirogaru-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     // {time, level, target, inputMethod, responseTime, dwellDuration, activationCount}
     normalize: function (e) {
       var summary = (typeof e.target === 'string' && e.target) ? ('「' + e.target + '」に取り組みました') : 'あそびに取り組みました';
@@ -1221,6 +1272,22 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 実体はassets/js/mogura-tataki-record-detail.js(教材内「きろく」と共有)。ev(1回ごとの結果の順序)の言葉。
+    getDetails: function (e) {
+      return (typeof donomanaMoguraRecordDetail !== 'undefined') ? donomanaMoguraRecordDetail.getProcessRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaMoguraRecordDetail === 'undefined') return [];
+      var D = donomanaMoguraRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 もぐらたたきのきろくをCSVで保存',
+          filenamePrefix: 'mogura-tataki-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     // {date(ja-JPロケール文字列), score, hits, misses, rate, combo, diff, mode, ...}
     normalize: function (e) {
       var summary;
@@ -1421,7 +1488,10 @@
     // Level 2: Detail Parity(Cross-App Detail Contract §19の必須field)。
     getDetails: function (e) {
       var payload = (e && e.payload && typeof e.payload === 'object') ? e.payload : {};
-      return (typeof donomanaSawatteHirogaruRecordDetail !== 'undefined') ? donomanaSawatteHirogaruRecordDetail.getDetailRows(payload) : [];
+      if (typeof donomanaSawatteHirogaruRecordDetail === 'undefined') return [];
+      // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 既存の行の後ろに「そうさの ながれ」を足す(座標は言葉にしない)。
+      var rows = donomanaSawatteHirogaruRecordDetail.getDetailRows(payload);
+      return rows.concat(donomanaSawatteHirogaruRecordDetail.getProcessRows(e));
     },
     // Level 3: Rich Visualization Parity(Contract §5/§10/§20-30)。
     richVisualization: {
@@ -1546,8 +1616,12 @@
     // schemaVersion, payload}) — passed straight through, matching
     // getDetailRows(entry)'s own entry.payload-reading contract (see
     // sakana-tsuri-record-detail.js), same convention as directions-app's adapter.
-    getDetails: function (e) {
-      return (typeof donomanaSakanaTsuriRecordDetail !== 'undefined') ? donomanaSakanaTsuriRecordDetail.getDetailRows(e) : [];
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 試行は1件ずつ保存されるため、同じ活動(sessionId)への
+    // 束ねには同じ教材の全記録が要る。活動の最後の試行の記録にだけ「つりの かてい」が付く。
+    detailsNeedAllRecords: true,
+    getDetails: function (e, allRecords) {
+      if (typeof donomanaSakanaTsuriRecordDetail === 'undefined') return [];
+      return donomanaSakanaTsuriRecordDetail.getDetailRows(e).concat(donomanaSakanaTsuriRecordDetail.getProcessRows(e, allRecords));
     },
     getCsvActions: function () {
       if (typeof donomanaSakanaTsuriRecordDetail === 'undefined') return [];
@@ -1578,6 +1652,22 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // 過程記録(Phase LEARNING-RECORD-PROCESS-PHASE-D): 実体はassets/js/ringo-potton-record-detail.js(教材内「きろく」と共有)。payload.events(出来事の順序)の言葉。
+    getDetails: function (e) {
+      return (typeof donomanaRingoPottonRecordDetail !== 'undefined') ? donomanaRingoPottonRecordDetail.getProcessRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaRingoPottonRecordDetail === 'undefined') return [];
+      var D = donomanaRingoPottonRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 りんごポットンのきろくをCSVで保存',
+          filenamePrefix: 'ringo-potton-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     normalize: function (e) {
       var p = (e && e.payload && typeof e.payload === 'object') ? e.payload : {};
       var goal = (typeof p.goal === 'number') ? p.goal : null;

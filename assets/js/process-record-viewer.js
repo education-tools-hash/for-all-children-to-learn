@@ -23,6 +23,8 @@
     var mod = opts.mod;
     var btn = el('button', { type: 'button', id: 'donomanaProcessRecordBtn', 'data-supporter-only': 'true', 'aria-haspopup': 'dialog', 'aria-label': 'きろくを見る（先生・支援者向け）' }, '📋 きろく');
     btn.style.cssText = 'position:fixed;bottom:16px;left:' + (opts.offsetLeft || 168) + 'px;z-index:99997;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border:none;border-radius:999px;background:rgba(255,255,255,0.92);color:#00857B;font-family:inherit;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,0.2);cursor:pointer;';
+    // 画面の下いっぱいに選択肢が並ぶ教材では、下の段に置くと主操作と重なる。左の余白に丸ボタンとして置く(opts.sideDock)。
+    if (opts.sideDock) { btn.textContent = '📋'; btn.style.cssText = 'position:fixed;top:50%;left:6px;transform:translateY(-50%);z-index:99997;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-height:44px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,0.92);color:#00857B;font-family:inherit;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,0.2);cursor:pointer;'; }
     var back = el('div', { id: 'donomanaProcessRecordModal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'donomanaProcessRecordTitle' });
     back.hidden = true;
     // display:flex が hidden 属性に勝って、見えない幕が画面全体のクリックをふさがないよう、表示は display で切り替える
@@ -50,15 +52,22 @@
       var log = readLog();
       if (!log.length) { list.appendChild(el('div', null, 'まだきろくがありません')); csv.disabled = true; return; }
       csv.disabled = false;
-      for (var i = log.length - 1; i >= 0; i--) {
-        var e = log[i];
+      // opts.newestFirst: 保存順が「新しい順」の教材(もぐらたたき)は先頭から、それ以外は末尾から(新しい記録が上)に並べる。
+      var order = [];
+      for (var oi = 0; oi < log.length; oi++) order.push(opts.newestFirst ? oi : log.length - 1 - oi);
+      for (var oj = 0; oj < order.length; oj++) {
+        var e = log[order[oj]];
         if (!e || typeof e !== 'object') continue;
         var card = el('div'); card.style.cssText = 'border-bottom:1px solid #eee;padding:10px 0;';
         var when = '';
-        try { when = root.donomanaRecordFormatDateTime ? root.donomanaRecordFormatDateTime(e.timestamp) : String(e.timestamp || ''); } catch (x) { when = ''; }
-        var line = el('div', null, (when ? when + '　' : '') + mod.summaryText(e)); line.style.fontWeight = '700';
+        try {
+          if (typeof opts.whenOf === 'function') when = opts.whenOf(e);
+          else when = root.donomanaRecordFormatDateTime ? root.donomanaRecordFormatDateTime(e.timestamp || e.time) : String(e.timestamp || e.time || '');
+        } catch (x) { when = ''; }
+        var line = el('div', null, (when ? when + '　' : '') + (typeof opts.summaryOf === 'function' ? opts.summaryOf(e) : mod.summaryText(e))); line.style.fontWeight = '700';
         card.appendChild(line);
-        var rows = mod.getProcessRows(e);
+        // 第2引数 log は、活動への束ねに同じ教材の全記録が要る教材(1件ずつ保存される教材)用。単独で足りるモジュールは無視する。
+        var rows = mod.getProcessRows(e, log);
         if (rows.length) {
           var h = el('div', null, mod.SECTION_TITLE); h.style.cssText = 'font-weight:700;margin-top:4px;color:#00857B;';
           card.appendChild(h);

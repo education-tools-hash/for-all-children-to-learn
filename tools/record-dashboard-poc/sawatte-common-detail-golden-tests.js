@@ -175,8 +175,9 @@ section('6. CSV Parity — Summary CSV / Trace CSV, exact column match with App-
     { timestamp: '2026-09-16T04:00:00.000Z', payload: { mode: 'swipe', durationMs: 9000, totalInteractions: 2, tapCount: 0, swipeCount: 2, inputMethods: ['touch'], soundEnabled: false, intensity: 'gentle', effectWidth: 'thick', effectSound: 'bell' } } // no trace (Trace OFF)
   ];
   const summaryRows = SawatteDetail.buildSummaryCsvRows(log);
-  check('Summary CSV header has exactly 14 columns', summaryRows[0].length === 14, summaryRows[0].length);
-  check('Summary CSV header matches Contract §32 exactly', JSON.stringify(summaryRows[0]) === JSON.stringify(['日付', '時刻', '教材', 'モード', '活動時間（秒）', '操作回数', 'タップ回数', 'スワイプ回数', '操作方法', '音', '刺激の強さ', 'エフェクトの太さ', '効果音', '軌跡記録']));
+  // Phase D: 既存の14列は変えず、末尾に過程列(そうさのながれ)を1列足した計15列
+  check('Summary CSV header has exactly 15 columns (existing 14 + 過程列 at the end)', summaryRows[0].length === 15 && summaryRows[0][14] === 'そうさのながれ', summaryRows[0].length);
+  check('Summary CSV header matches Contract §32 exactly (first 14 columns)', JSON.stringify(summaryRows[0].slice(0, 14)) === JSON.stringify(['日付', '時刻', '教材', 'モード', '活動時間（秒）', '操作回数', 'タップ回数', 'スワイプ回数', '操作方法', '音', '刺激の強さ', 'エフェクトの太さ', '効果音', '軌跡記録']));
   check('row 1 軌跡記録=あり (has valid trace)', summaryRows[1][13] === 'あり');
   check('row 2 軌跡記録=なし (Trace OFF, no trace field)', summaryRows[2][13] === 'なし');
 

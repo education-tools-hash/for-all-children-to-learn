@@ -168,7 +168,8 @@ section('6. CSV Parity — getCsvActions()');
   check('getCsvActions returns exactly 1 action', actions.length === 1, actions.length);
   const rawAll = Object.keys(FIXTURES).map(k => FIXTURES[k]);
   const rows = actions[0].buildRows(rawAll);
-  check('CSV header has exactly 9 columns', rows[0].length === 9, rows[0]);
+  // Phase D: 既存の9列は変えず、末尾に過程列(つりのかてい)を1列足した計10列
+  check('CSV header has exactly 10 columns (existing 9 + 過程列 at the end)', rows[0].length === 10 && rows[0][9] === 'つりのかてい' && rows[0][8] === '所要時間(秒)', rows[0]);
   check('CSV has 4 data rows (one per fixture, incl. both legacy ones)', rows.length - 1 === Object.keys(FIXTURES).length, rows.length - 1);
   const timingRow = rows[1];
   check('first data row: date/time split correctly (dot-separated, Excel-safe)', /^\d{4}\.\d{2}\.\d{2}$/.test(timingRow[0]) && /^\d{2}:\d{2}:\d{2}$/.test(timingRow[1]), timingRow);
