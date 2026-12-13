@@ -69,13 +69,26 @@
         // 第2引数 log は、活動への束ねに同じ教材の全記録が要る教材(1件ずつ保存される教材)用。単独で足りるモジュールは無視する。
         // 任意: 過程の前に出す「結果の行」(例: すごろくの最終順位)。この関数を持たない教材には何も出ない(後方互換)。
         if (typeof mod.getResultRows === 'function') {
-          mod.getResultRows(e, log).forEach(function (r) { card.appendChild(el('div', { 'class': 'process-row' }, r.label + ' ' + r.value)); });
+          // 結果の行(順位)は、過程の行と見分けられるよう、薄い帯・太字・ティールの見出しで出す(色だけに頼らない)。
+          mod.getResultRows(e, log).forEach(function (r) {
+            var band = el('div', { 'class': 'result-row' });
+            band.style.cssText = 'background:#E6F4F2;border-left:6px solid #00857B;border-radius:8px;padding:10px 12px;margin:8px 0 16px;';
+            // 見出しと値は縦に並べるが、間に空白の文字を置き、文字列としては従来どおり「見出し 値」と読める(読み上げ・テキスト取得)。
+            var bl = el('span', null, r.label); bl.style.cssText = 'display:block;font-weight:900;color:#00574F;';
+            var bv = el('span', null, r.value); bv.style.cssText = 'display:block;font-weight:900;color:#111;line-height:1.7;';
+            band.appendChild(bl); band.appendChild(document.createTextNode(' ')); band.appendChild(bv); card.appendChild(band);
+          });
         }
         var rows = mod.getProcessRows(e, log);
         if (rows.length) {
           var h = el('div', null, mod.SECTION_TITLE); h.style.cssText = 'font-weight:700;margin-top:4px;color:#00857B;';
           card.appendChild(h);
-          rows.forEach(function (r) { card.appendChild(el('div', { 'class': 'process-row' }, r.label + ' ' + r.value)); });
+          rows.forEach(function (r) {
+            var pr = el('div', { 'class': 'process-row' }, r.label + ' ' + r.value);
+            // opts.roomyRows: 過程の行を1行ずつ追いやすくする(すごろくだけが指定。他の教材の表示は変えない)
+            if (opts.roomyRows) pr.style.cssText = 'line-height:1.8;padding:5px 0;';
+            card.appendChild(pr);
+          });
         }
         list.appendChild(card);
       }

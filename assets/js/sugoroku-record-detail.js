@@ -51,11 +51,11 @@
     return rows;
   }
 
-  var SECTION_TITLE = 'てばんごとの かてい';
+  var SECTION_TITLE = 'さいころをふったじゅんばん';   // 教材内・共通画面・CSV列名の3か所で同じ言葉(CSV_HEADER も本定数を使う)
   var RANK_TITLE_FINAL = 'さいしゅうじゅんい';
   var RANK_TITLE_NOW = 'いまの じゅんい（とちゅうまで）';
   var CSV_RANK_HEADER = 'さいしゅうじゅんい';
-  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', CSV_RANK_HEADER, 'てばんごとのかてい'];
+  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', CSV_RANK_HEADER, SECTION_TITLE];
 
   function getProcessRows(entry) {
     var p = payloadOf(entry);
@@ -103,7 +103,17 @@
     return [{ label: payloadOf(entry).finished === true ? RANK_TITLE_FINAL : RANK_TITLE_NOW, value: v }];
   }
   // 共通の学習のきろくの詳細: 順位の行 + てばんごとの過程
-  function getDetailRows(entry) { return getResultRows(entry).concat(getProcessRows(entry)); }
+  // kind は共通画面(learning-records.html)の見分け用(任意の付加情報): 'result'=順位の行(帯・太字)、
+  // 'section'=過程の見出し(行ではなく見出しとして描く)、'process'=過程の行(行間を広げる)。kind を知らない画面でも label/value だけで読める。
+  function getDetailRows(entry) {
+    var out = getResultRows(entry).map(function (r) { return { label: r.label, value: r.value, kind: 'result' }; });
+    var proc = getProcessRows(entry);
+    if (proc.length) {
+      out.push({ label: SECTION_TITLE, value: '', kind: 'section' });
+      proc.forEach(function (r) { out.push({ label: r.label, value: r.value, kind: 'process' }); });
+    }
+    return out;
+  }
   function summaryText(entry) {
     var p = payloadOf(entry);
     var t = 'すごろく';

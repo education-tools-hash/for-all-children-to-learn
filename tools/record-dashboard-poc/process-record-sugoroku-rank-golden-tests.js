@@ -22,7 +22,7 @@ const fin = rec({ cells: 20, players: 3, turnCount: 1, finished: true, durationS
 const rows = SG.getResultRows(fin);
 check('行は1つ・見出し「さいしゅうじゅんい」', rows.length === 1 && rows[0].label === 'さいしゅうじゅんい', rows);
 check('順位の順に並ぶ「1い プレイヤー2・2い プレイヤー1・3い CPU1」', rows[0].value === '1い プレイヤー2・2い プレイヤー1・3い CPU1', rows[0].value);
-check('共通の詳細(getDetailRows)は 順位の行 + てばんの過程', SG.getDetailRows(fin).length === 2 && SG.getDetailRows(fin)[0].label === 'さいしゅうじゅんい' && SG.getDetailRows(fin)[1].label === '1かいめ');
+check('共通の詳細(getDetailRows)は 順位の行 + てばんの過程', SG.getDetailRows(fin).length === 3 && SG.getDetailRows(fin)[0].label === 'さいしゅうじゅんい' && SG.getDetailRows(fin)[1].label === 'さいころをふったじゅんばん' && SG.getDetailRows(fin)[2].label === '1かいめ');
 check('過程の行(getProcessRows)は従来どおり順位を含まない', SG.getProcessRows(fin).length === 1 && SG.getProcessRows(fin)[0].label === '1かいめ');
 check('要約文は従来どおり', SG.summaryText(fin) === 'すごろく 20マス 3にん　1かい さいころをふった（ゴール）', SG.summaryText(fin));
 
@@ -34,7 +34,7 @@ check('同じマスは同順位(1い CPU1・2い プレイヤー1・2い プレ�
 
 section('3. 順位のない/壊れた記録');
 const legacy = rec({ cells: 20, players: 2, turnCount: 1, finished: true, durationSec: 5, turns });
-check('旧記録(ranks なし)は順位の行を出さない・壊れない', SG.getResultRows(legacy).length === 0 && SG.getDetailRows(legacy).length === 1 && SG.getProcessRows(legacy).length === 1);
+check('旧記録(ranks なし)は順位の行を出さない・壊れない', SG.getResultRows(legacy).length === 0 && SG.getDetailRows(legacy).length === 2 && SG.getProcessRows(legacy).length === 1);
 check('ひとり用(順位が1人分)は出さない', SG.getResultRows(rec({ cells: 20, players: 1, finished: true, turns, ranks: [R('プレイヤー1', 1, true, 19)] })).length === 0);
 check('壊れた入力でも例外なし(null/文字列/配列でない/rank が数でない)', (() => { try { return [null, 'x', {}, rec({ ranks: 'x' }), rec({ ranks: [null, 1, { who: 'プレイヤー1' }] }), rec({ ranks: [{ who: 'プレイヤー1', rank: 'a' }] })].every(e => Array.isArray(SG.getResultRows(e)) && SG.getResultRows(e).length === 0); } catch (e) { return false; } })());
 const SENT = 'ひみつSENTINEL名前';
@@ -43,7 +43,7 @@ check('★固定の呼び方でない名前(自由入力)は順位の行に出�
 
 section('4. CSV');
 const csv = SG.buildDetailCsvRows([fin, part, legacy]);
-check('見出し: 既存の6列 + 「さいしゅうじゅんい」 + 末尾「てばんごとのかてい」(8列)', csv[0].length === 8 && csv[0].slice(0, 6).join(',') === '日付,時刻,マスのかず,にんずう,てばん,ゴール' && csv[0][6] === 'さいしゅうじゅんい' && csv[0][7] === 'てばんごとのかてい', csv[0]);
+check('見出し: 既存の6列 + 「さいしゅうじゅんい」 + 末尾「さいころをふったじゅんばん」(8列)', csv[0].length === 8 && csv[0].slice(0, 6).join(',') === '日付,時刻,マスのかず,にんずう,てばん,ゴール' && csv[0][6] === 'さいしゅうじゅんい' && csv[0][7] === 'さいころをふったじゅんばん', csv[0]);
 check('ゴール済み: 順位の列に内容・過程列は従来どおり', csv[1][6] === '1い プレイヤー2・2い プレイヤー1・3い CPU1' && csv[1][7] === '1かいめ プレイヤー1 さいころ3：3マス すすんだ' && csv[1][5] === 'ゴール', csv[1]);
 check('途中の記録: 「いまの じゅんい」の内容が入る(ゴール列は とちゅうまで)', csv[2][6] === '1い CPU1・2い プレイヤー1・2い プレイヤー2' && csv[2][5] === 'とちゅうまで', csv[2]);
 check('旧記録: 順位の欄は空・全行8列', csv[3][6] === '' && csv.every(r => r.length === 8), csv[3]);
@@ -58,6 +58,18 @@ const detAll = [fin, part, legacy].map(raw => dash.getRecordDetails('sugoroku-ap
 const flat = detAll.map(d => (d || []).map(x => x.label + x.value));
 check('共通の詳細: ゴール済みに「さいしゅうじゅんい」の行・旧記録には出ない', flat.some(a => a.includes('さいしゅうじゅんい1い プレイヤー2・2い プレイヤー1・3い CPU1')) && flat.some(a => a.some(x => x.startsWith('いまの じゅんい（とちゅうまで）'))) && flat.filter(a => a.some(x => x.startsWith('さいしゅうじゅんい') || x.startsWith('いまの じゅんい'))).length === 2, flat);
 check('共通の要約文(既存)は変わらない', col.records.every(r => /^すごろくを\d+回さいころを振って(ゴールしました|遊びました)$/.test(r.summary)), col.records.map(r => r.summary));
+
+section('R. 読みやすさ直し: 過程の見出し・順位の行の見分け(kind)・CSV列名');
+check('見出しは「さいころをふったじゅんばん」(教材内の見出し・共通画面の見出し行・CSV列名で同じ言葉)', SG.SECTION_TITLE === 'さいころをふったじゅんばん' && SG.CSV_PROCESS_HEADER === SG.SECTION_TITLE && SG.CSV_HEADER[7] === SG.SECTION_TITLE);
+const dr = SG.getDetailRows(fin);
+check('共通の詳細の kind: 順位=result / 見出し=section / 過程=process', dr[0].kind === 'result' && dr[1].kind === 'section' && dr[1].label === SG.SECTION_TITLE && dr[1].value === '' && dr.slice(2).every(r => r.kind === 'process'), dr.map(r => r.kind));
+check('過程の行の文言・保存内容は変わらない(label/value は getProcessRows と同じ)', dr.slice(2).every((r, i) => r.label === SG.getProcessRows(fin)[i].label && r.value === SG.getProcessRows(fin)[i].value));
+check('順位のない旧記録・ひとり用は順位の行(result)を出さない', SG.getDetailRows(legacy).every(r => r.kind !== 'result') && SG.getDetailRows(rec({ cells: 20, players: 1, turnCount: 1, finished: true, turns: turns, ranks: [R('プレイヤー1', 1, true, 20)] })).every(r => r.kind !== 'result'));
+check('過程のない記録には見出しの行も出ない', SG.getDetailRows(rec({ cells: 20, players: 2, finished: true, ranks: [R('プレイヤー1', 1, true, 20), R('プレイヤー2', 2, false, 3)] })).every(r => r.kind !== 'section'));
+const others = ['timetable-record-detail', 'cup-game-record-detail', 'junban-record-detail', 'sakana-tsuri-record-detail', 'ringo-potton-record-detail', 'sawatte-hirogaru-record-detail'].map(n => require(path.join(ROOT, 'assets/js/' + n + '.js')));
+check('他の教材の見出しは変わらない', eq3(others.map(o => o.SECTION_TITLE), ['もんだいごとの かてい', 'しこうごとの かてい', 'じゅんばんの かてい', 'つりの かてい', 'できごとの じゅんばん', 'そうさの ながれ']), others.map(o => o.SECTION_TITLE));
+check('他の教材の getDetailRows に kind は付かない(従来どおり)', !JSON.stringify(require(path.join(ROOT, 'assets/js/timetable-record-detail.js')).getDetailRows({ payload: { problems: [] } })).includes('kind'));
+function eq3(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 console.log(`\n${pass + fail} checks run, ${pass} passed, ${fail} failed.`);
 console.log(fail === 0 ? 'ALL PASS.' : 'FAILURES PRESENT.');

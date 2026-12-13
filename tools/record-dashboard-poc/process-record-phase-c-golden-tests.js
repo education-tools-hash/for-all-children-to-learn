@@ -71,7 +71,7 @@ check('turnsOmitted: 「ほか N かいぶん」の行', SG.getProcessRows(rec('
 check('壊れたデータでも空・例外なし', SG.getProcessRows(null).length === 0 && SG.getProcessRows(rec('s', { turns: 'x' })).length === 0 && SG.getProcessRows(rec('s', { turns: [null, {}, { dice: 'a' }] })).length === 0);
 check('summaryText: ゴール/とちゅうまで', SG.summaryText(sgRec) === 'すごろく 20マス 2にん　3かい さいころをふった（とちゅうまで）' && SG.summaryText(rec('s', { cells: 10, players: 1, turnCount: 4, finished: true })).endsWith('（ゴール）'), SG.summaryText(sgRec));
 const sc = SG.buildDetailCsvRows([sgRec]);
-check('CSV 8列(Phase D後: 順位列が過程列の直前)・末尾が「てばんごとのかてい」・ゴール列・順位のない記録は順位欄が空', sc[0].length === 8 && sc[0][6] === 'さいしゅうじゅんい' && sc[0][7] === 'てばんごとのかてい' && sc[1][5] === 'とちゅうまで' && sc[1][6] === '' && sc[1][7] === sr.map(r => r.label + ' ' + r.value).join(' / '), sc[1]);
+check('CSV 8列(Phase D後: 順位列が過程列の直前)・末尾が「さいころをふったじゅんばん」・ゴール列・順位のない記録は順位欄が空', sc[0].length === 8 && sc[0][6] === 'さいしゅうじゅんい' && sc[0][7] === 'さいころをふったじゅんばん' && sc[1][5] === 'とちゅうまで' && sc[1][6] === '' && sc[1][7] === sr.map(r => r.label + ' ' + r.value).join(' / '), sc[1]);
 
 // ───────── カップゲーム ─────────
 const cgTrials = [
@@ -94,7 +94,7 @@ check('summaryText', CG.summaryText(cgRec) === 'カップゲーム カップ3こ
 section('5. Common adapter 経由');
 const aT = dash.getCsvActions('timetable-app'), aS = dash.getCsvActions('sugoroku-app'), aC = dash.getCsvActions('cup_game');
 check('3教材とも CSV actions 1件ずつ', aT.length === 1 && aS.length === 1 && aC.length === 1);
-check('getRecordDetails が過程行を返す', dash.getRecordDetails('timetable-app', ttRec).length === 3 && dash.getRecordDetails('sugoroku-app', sgRec).length === 3 && dash.getRecordDetails('cup_game', cgRec).length === 2);
+check('getRecordDetails が過程行を返す', dash.getRecordDetails('timetable-app', ttRec).length === 3 && dash.getRecordDetails('sugoroku-app', sgRec).length === 4 && dash.getRecordDetails('sugoroku-app', sgRec).filter(d => d.kind === 'section').length === 1 && dash.getRecordDetails('cup_game', cgRec).length === 2);
 check('CSV buildRows == 共有モジュール', JSON.stringify(aT[0].buildRows([ttRec])) === JSON.stringify(TT.buildDetailCsvRows([ttRec])) && JSON.stringify(aS[0].buildRows([sgRec])) === JSON.stringify(SG.buildDetailCsvRows([sgRec])) && JSON.stringify(aC[0].buildRows([cgRec])) === JSON.stringify(CG.buildDetailCsvRows([cgRec])));
 const st = new FakeStorage();
 st.setItem('timetable_log', JSON.stringify([ttRec, rec('timetable-app', { mode: 'journey', custom: true, total: 1, correct: 1 })]));

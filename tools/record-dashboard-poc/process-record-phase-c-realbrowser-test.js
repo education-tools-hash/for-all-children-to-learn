@@ -128,6 +128,8 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   section('A2. カップゲーム: 教材内きろく / CSV');
   await cg.locator('#donomanaProcessRecordBtn').click();
   const cgView = await cg.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
+  // 読みやすさ直し(すごろくだけ): 他の教材のきろくビューアは行間・帯のスタイルが付かず従来どおり
+  check('他の教材(cgView)のビューアは従来どおり(過程の行に追加スタイルなし・帯なし)', await cg.evaluate(() => { const rows = [...document.querySelectorAll('#donomanaProcessRecordList .process-row')]; return rows.length > 0 && rows.every(r => !r.getAttribute('style')) && document.querySelectorAll('#donomanaProcessRecordList .result-row').length === 0; }));
   check('新しい順に2件・最新は 3こ・1/1', cgView.length === 2 && cgView[0].lines[0].includes('カップ3こ') && cgView[1].lines[0].includes('カップ2こ'), cgView);
   check('見出し「しこうごとの かてい」と過程行 == 共有モジュール', cgView[1].lines[1] === 'しこうごとの かてい' && eq(cgView[1].lines.slice(2), CG.getProcessRows(c1).map(rowText)) && cgView[1].lines.slice(2).length === 2, cgView[1].lines);
   check('不正解行/正解行の文言', /^しこう1は \d+ばんめ：\d+ばんめ を選んだ（せいかいは \d+ばんめ）（\d+\.\d+びょう）$/.test(cgView[1].lines[2]) && /^しこう2は \d+ばんめ：\d+ばんめ を選んで せいかい（\d+\.\d+びょう）$/.test(cgView[1].lines[3]), cgView[1].lines);
@@ -212,13 +214,13 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   const sgView = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
   check('新しい順に2件', sgView.length === 2 && sgView[0].lines[0].includes('とちゅうまで') && sgView[1].lines[0].includes('ゴール'), sgView.map(v => v.lines[0]));
   // Phase D後: 2人以上のゴール済みの記録は、見出しの前に「さいしゅうじゅんい」の行が付く(1人用には付かない)
-  const sgHead = lines => lines.indexOf('てばんごとの かてい');
-  check('見出し「てばんごとの かてい」と過程行 == 共有モジュール', sgHead(sgView[1].lines) >= 1 && eq(sgView[1].lines.slice(sgHead(sgView[1].lines) + 1), SG.getProcessRows(s1).map(rowText)) && sgHead(sgView[0].lines) === 1 && eq(sgView[0].lines.slice(2), SG.getProcessRows(slog2[1]).map(rowText)), sgView[1].lines);
+  const sgHead = lines => lines.indexOf('さいころをふったじゅんばん');
+  check('見出し「さいころをふったじゅんばん」と過程行 == 共有モジュール', sgHead(sgView[1].lines) >= 1 && eq(sgView[1].lines.slice(sgHead(sgView[1].lines) + 1), SG.getProcessRows(s1).map(rowText)) && sgHead(sgView[0].lines) === 1 && eq(sgView[0].lines.slice(2), SG.getProcessRows(slog2[1]).map(rowText)), sgView[1].lines);
   check('文言: ひとりプレイは who なし/ふたりは who つき・「N かいめ」', /^1かいめ さいころ\d：/.test(sgView[0].lines[2]) && !/プレイヤー/.test(sgView[0].lines[2]) && /^1かいめ プレイヤー1 さいころ\d：/.test(sgView[1].lines[sgHead(sgView[1].lines) + 1]), [sgView[0].lines[2], sgView[1].lines[sgHead(sgView[1].lines) + 1]]);
   check('正誤の語は出ない', sgView.every(v => v.lines.slice(1).every(t => !/せいかい|まちがい|ざんねん/.test(t))));
   const sgLocalCsv = await readDownload(sp, () => sp.locator('#donomanaProcessRecordCsv').click());
   const sgl = parseCsv(sgLocalCsv).filter(r => r.length > 1);
-  check('CSV: 8列(Phase D後: 順位列が過程列の直前)・末尾が「てばんごとのかてい」・過程列 == 共有モジュール', sgl[0].length === 8 && sgl[0][6] === 'さいしゅうじゅんい' && sgl[0][7] === 'てばんごとのかてい' && sgl.every(r => r.length === 8) && sgl[1][7] === SG.processCsvText(s1) && sgl[2][7] === SG.processCsvText(slog2[1]), sgl[0]);
+  check('CSV: 8列(Phase D後: 順位列が過程列の直前)・末尾が「さいころをふったじゅんばん」・過程列 == 共有モジュール', sgl[0].length === 8 && sgl[0][6] === 'さいしゅうじゅんい' && sgl[0][7] === 'さいころをふったじゅんばん' && sgl.every(r => r.length === 8) && sgl[1][7] === SG.processCsvText(s1) && sgl[2][7] === SG.processCsvText(slog2[1]), sgl[0]);
   check('★CSVにもカスタム文字・名前は出ない', !sgLocalCsv.includes('SENTINEL'));
 
   section('B3. すごろく: 共通「学習のきろく」');
@@ -339,6 +341,8 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   await tp.reload();
   await tp.locator('#donomanaProcessRecordBtn').click();
   const ttView = await tp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
+  // 読みやすさ直し(すごろくだけ): 他の教材のきろくビューアは行間・帯のスタイルが付かず従来どおり
+  check('他の教材(ttView)のビューアは従来どおり(過程の行に追加スタイルなし・帯なし)', await tp.evaluate(() => { const rows = [...document.querySelectorAll('#donomanaProcessRecordList .process-row')]; return rows.length > 0 && rows.every(r => !r.getAttribute('style')) && document.querySelectorAll('#donomanaProcessRecordList .result-row').length === 0; }));
   check('新しい順に5件', ttView.length === 5, ttView.length);
   // 同じ見出し(バーチャルのりもの 2/2)が2件ありうるので、見出し＋過程行の中身が一致するカードを探す
   const viewOf = e => ttView.find(v => v.lines[0].includes(TT.summaryText(e)) && eq(v.lines.slice(v.lines.length > 1 ? 2 : 1), TT.getProcessRows(e).map(rowText)));

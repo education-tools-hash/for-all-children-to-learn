@@ -204,6 +204,15 @@ footer a{color:#7FD6CE; font-weight:700}
 .detail-row:last-child{border-bottom:none}
 .detail-row .dl{color:var(--ink-soft); font-weight:700; flex:none}
 .detail-row .dv{color:var(--ink); font-weight:700; text-align:right}
+/* すごろくの記録: 順位の行(帯+太字+ティールの見出し)と過程の行(行間広め)を見分ける。色だけに頼らず太さ・帯・余白でも区別する。 */
+.detail-row--result{flex-direction:column; align-items:flex-start; gap:4px; background:#E6F4F2; border-left:6px solid #00857B; border-radius:8px; padding:12px 14px; margin:6px 0 18px; border-bottom:none}
+.detail-row--result .dl{color:#00574F; font-weight:900; font-size:1rem}
+.detail-row--result .dv{color:#111; font-weight:900; text-align:left; font-size:1rem; line-height:1.7}
+.detail-section{margin:14px 0 4px; font-weight:900; color:#00695F; font-size:.95rem}
+.detail-row--process{padding:13px 0; line-height:1.8}
+body.hc-mode .detail-row--result{background:#0d2622; border-left-color:#fff}
+body.hc-mode .detail-row--result .dl, body.hc-mode .detail-row--result .dv{color:#fff}
+body.hc-mode .detail-section{color:#fff}
 .detail-summary{background:var(--teal-tint); border-radius:12px; padding:14px 16px; font-size:.92rem;
   font-weight:700; color:var(--ink); margin:14px 0}
 .media-badge{display:inline-block; margin-top:6px; font-size:.76rem; font-weight:700; color:var(--ink-soft);
@@ -710,7 +719,12 @@ footer a{color:#7FD6CE; font-weight:700}
 
     var detailRows = rawRecord ? FOUNDATION.getRecordDetails(record.appId, rawRecord) : [];
     detailRows.forEach(function (d) {
-      el.detailModalBody.appendChild(detailRow(d.label, String(d.value)));
+      // 任意の d.kind(すごろく: result=順位の行 / section=過程の見出し / process=過程の行)。kind を持たない教材は従来どおりの1行表示。
+      if (d.kind === 'section') { el.detailModalBody.appendChild(make('div', 'detail-section', String(d.label))); return; }
+      var dr = detailRow(d.label, String(d.value));
+      if (d.kind === 'result') dr.classList.add('detail-row--result');
+      else if (d.kind === 'process') dr.classList.add('detail-row--process');
+      el.detailModalBody.appendChild(dr);
     });
 
     if (record.hasMedia) {
