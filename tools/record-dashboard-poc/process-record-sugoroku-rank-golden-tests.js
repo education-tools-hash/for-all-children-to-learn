@@ -22,7 +22,7 @@ const fin = rec({ cells: 20, players: 3, turnCount: 1, finished: true, durationS
 const rows = SG.getResultRows(fin);
 check('行は1つ・見出し「さいしゅうじゅんい」', rows.length === 1 && rows[0].label === 'さいしゅうじゅんい', rows);
 check('順位の順に並ぶ「1い プレイヤー2・2い プレイヤー1・3い CPU1」', rows[0].value === '1い プレイヤー2・2い プレイヤー1・3い CPU1', rows[0].value);
-check('共通の詳細(getDetailRows)は 順位の行 + てばんの過程', SG.getDetailRows(fin).length === 3 && SG.getDetailRows(fin)[0].label === 'さいしゅうじゅんい' && SG.getDetailRows(fin)[1].label === 'さいころをふったじゅんばん' && SG.getDetailRows(fin)[2].label === '1かいめ');
+check('共通の詳細(getDetailRows)は 順位の行 + てばんの過程', SG.getDetailRows(fin).length === 3 && SG.getDetailRows(fin)[0].label === 'さいしゅうじゅんい' && SG.getDetailRows(fin)[1].label === 'さいころを ふった じゅんばん' && SG.getDetailRows(fin)[2].label === '1かいめ');
 check('過程の行(getProcessRows)は従来どおり順位を含まない', SG.getProcessRows(fin).length === 1 && SG.getProcessRows(fin)[0].label === '1かいめ');
 check('要約文は従来どおり', SG.summaryText(fin) === 'すごろく 20マス 3にん　1かい さいころをふった（ゴール）', SG.summaryText(fin));
 
@@ -60,7 +60,7 @@ check('共通の詳細: ゴール済みに「さいしゅうじゅんい」の�
 check('共通の要約文(既存)は変わらない', col.records.every(r => /^すごろくを\d+回さいころを振って(ゴールしました|遊びました)$/.test(r.summary)), col.records.map(r => r.summary));
 
 section('R. 読みやすさ直し: 過程の見出し・順位の行の見分け(kind)・CSV列名');
-check('見出しは「さいころをふったじゅんばん」(教材内の見出し・共通画面の見出し行・CSV列名で同じ言葉)', SG.SECTION_TITLE === 'さいころをふったじゅんばん' && SG.CSV_PROCESS_HEADER === SG.SECTION_TITLE && SG.CSV_HEADER[7] === SG.SECTION_TITLE);
+check('表示の見出しは「さいころを ふった じゅんばん」(空白入り)・CSV列名は空白なしの「さいころをふったじゅんばん」(別の定数)', SG.SECTION_TITLE === 'さいころを ふった じゅんばん' && SG.CSV_PROCESS_HEADER === 'さいころをふったじゅんばん' && SG.CSV_HEADER[7] === 'さいころをふったじゅんばん' && SG.CSV_HEADER[7] !== SG.SECTION_TITLE);
 const dr = SG.getDetailRows(fin);
 check('共通の詳細の kind: 順位=result / 見出し=section / 過程=process', dr[0].kind === 'result' && dr[1].kind === 'section' && dr[1].label === SG.SECTION_TITLE && dr[1].value === '' && dr.slice(2).every(r => r.kind === 'process'), dr.map(r => r.kind));
 check('過程の行の文言・保存内容は変わらない(label/value は getProcessRows と同じ)', dr.slice(2).every((r, i) => r.label === SG.getProcessRows(fin)[i].label && r.value === SG.getProcessRows(fin)[i].value));

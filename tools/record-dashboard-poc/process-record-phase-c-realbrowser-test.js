@@ -214,8 +214,8 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   const sgView = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
   check('新しい順に2件', sgView.length === 2 && sgView[0].lines[0].includes('とちゅうまで') && sgView[1].lines[0].includes('ゴール'), sgView.map(v => v.lines[0]));
   // Phase D後: 2人以上のゴール済みの記録は、見出しの前に「さいしゅうじゅんい」の行が付く(1人用には付かない)
-  const sgHead = lines => lines.indexOf('さいころをふったじゅんばん');
-  check('見出し「さいころをふったじゅんばん」と過程行 == 共有モジュール', sgHead(sgView[1].lines) >= 1 && eq(sgView[1].lines.slice(sgHead(sgView[1].lines) + 1), SG.getProcessRows(s1).map(rowText)) && sgHead(sgView[0].lines) === 1 && eq(sgView[0].lines.slice(2), SG.getProcessRows(slog2[1]).map(rowText)), sgView[1].lines);
+  const sgHead = lines => lines.indexOf('さいころを ふった じゅんばん');
+  check('見出し「さいころを ふった じゅんばん」と過程行 == 共有モジュール', sgHead(sgView[1].lines) >= 1 && eq(sgView[1].lines.slice(sgHead(sgView[1].lines) + 1), SG.getProcessRows(s1).map(rowText)) && sgHead(sgView[0].lines) === 1 && eq(sgView[0].lines.slice(2), SG.getProcessRows(slog2[1]).map(rowText)), sgView[1].lines);
   check('文言: ひとりプレイは who なし/ふたりは who つき・「N かいめ」', /^1かいめ さいころ\d：/.test(sgView[0].lines[2]) && !/プレイヤー/.test(sgView[0].lines[2]) && /^1かいめ プレイヤー1 さいころ\d：/.test(sgView[1].lines[sgHead(sgView[1].lines) + 1]), [sgView[0].lines[2], sgView[1].lines[sgHead(sgView[1].lines) + 1]]);
   check('正誤の語は出ない', sgView.every(v => v.lines.slice(1).every(t => !/せいかい|まちがい|ざんねん/.test(t))));
   const sgLocalCsv = await readDownload(sp, () => sp.locator('#donomanaProcessRecordCsv').click());

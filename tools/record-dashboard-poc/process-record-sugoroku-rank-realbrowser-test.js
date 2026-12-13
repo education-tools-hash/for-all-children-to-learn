@@ -144,7 +144,7 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
   // 結果画面から「きろく」を開く
   await sp.locator('#donomanaProcessRecordBtn').click();
   const view1 = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => [...d.children].map(c => c.textContent)));
-  check('結果画面の「きろく」: さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1 が先頭に出る(要約文は従来どおり)', view1.length === 1 && view1[0][0].includes('すごろく 20マス 2にん') && view1[0][0].includes('（ゴール）') && view1[0][1] === 'さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1' && view1[0][2] === 'さいころをふったじゅんばん', view1);
+  check('結果画面の「きろく」: さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1 が先頭に出る(要約文は従来どおり)', view1.length === 1 && view1[0][0].includes('すごろく 20マス 2にん') && view1[0][0].includes('（ゴール）') && view1[0][1] === 'さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1' && view1[0][2] === 'さいころを ふった じゅんばん', view1);
   await sp.keyboard.press('Escape');
   await sp.locator('#rbtn').click();   // もういちど(開始画面へ)
   check('開始画面に戻ると「📋 きろく」が出る', (await recBtnShown()) === true);
@@ -177,7 +177,7 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
   check('4件・新しい順(旧記録は最後)', view.length === 4 && view[3][0].includes('12/12 03:00'), view.map(v => v[0]));
   const rankLineOf = lines => lines.find(t => t.startsWith('さいしゅうじゅんい') || t.startsWith('いまの じゅんい'));
   check('教材内: ゴール(1位プレイヤー1・2位CPU1)・途中(同順位)・ふたりゴール・旧記録(順位の行なし)', rankLineOf(view[0]) === 'さいしゅうじゅんい 1い プレイヤー1・2い CPU1' && rankLineOf(view[1]) === 'いまの じゅんい（とちゅうまで） 1い プレイヤー1・1い プレイヤー2' && rankLineOf(view[2]) === 'さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1' && rankLineOf(view[3]) === undefined, view.map(rankLineOf));
-  check('旧記録は過程の行も従来どおり出る(壊れない)', view[3].includes('さいころをふったじゅんばん') && view[3].some(t => t.startsWith('1かいめ')));
+  check('旧記録は過程の行も従来どおり出る(壊れない)', view[3].includes('さいころを ふった じゅんばん') && view[3].some(t => t.startsWith('1かいめ')));
   // 読みやすさ直し: 順位の行(帯・太字・ティールの見出し)と過程の行(行間広め)の見分け(教材内)
   const lum = c => { const m = c.match(/\d+/g).map(Number); const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
   const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -185,7 +185,7 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
     const cs = e => getComputedStyle(e);
     const bands = [...document.querySelectorAll('#donomanaProcessRecordList .result-row')];
     const procs = [...document.querySelectorAll('#donomanaProcessRecordList .process-row')];
-    const heads = [...document.querySelectorAll('#donomanaProcessRecordList > div > div')].filter(d => d.textContent === 'さいころをふったじゅんばん');
+    const heads = [...document.querySelectorAll('#donomanaProcessRecordList > div > div')].filter(d => d.textContent === 'さいころを ふった じゅんばん');
     const b = bands[0];
     return { nBands: bands.length, band: b && { bg: cs(b).backgroundColor, w: cs(b.children[0]).fontWeight, vw: cs(b.children[1]).fontWeight, lc: cs(b.children[0]).color, vc: cs(b.children[1]).color, mb: parseFloat(cs(b).marginBottom), bl: cs(b).borderLeftWidth },
       proc: procs[0] && { lh: parseFloat(cs(procs[0]).lineHeight), fs: parseFloat(cs(procs[0]).fontSize), pt: parseFloat(cs(procs[0]).paddingTop), fw: cs(procs[0]).fontWeight, bg: cs(procs[0]).backgroundColor }, nHeads: heads.length, headColor: heads[0] && cs(heads[0]).color, headWeight: heads[0] && cs(heads[0]).fontWeight };
@@ -223,7 +223,7 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
   const withRank = cStyles.filter(x => x.result);
   check('共通画面: 順位のある記録(3件)だけ順位の行に帯・太字・ティールの見出し・下の余白がある。旧記録には出ない', withRank.length === 3 && withRank.every(x => x.result.bg !== 'rgba(0, 0, 0, 0)' && Number(x.result.lw) >= 700 && Number(x.result.vw) >= 700 && x.result.lc !== x.result.vc && x.result.mb >= 12), cStyles.map(x => x.result));
   check('共通画面: 順位の帯の上の文字のコントラスト 4.5 以上', withRank.every(x => contrast(x.result.lc, x.result.bg) >= 4.5 && contrast(x.result.vc, x.result.bg) >= 4.5), withRank.map(x => x.result));
-  check('共通画面: 見出し「さいころをふったじゅんばん」(太字・ティール)が過程の前に1つ出る', cStyles.length === 4 && cStyles.filter(x => x.section).length === 3 && cStyles.filter(x => x.section).every(x => x.section.text === 'さいころをふったじゅんばん' && Number(x.section.w) >= 700 && x.section.c !== 'rgba(0, 0, 0, 0)'), cStyles.map(x => x.section));
+  check('共通画面: 見出し「さいころを ふった じゅんばん」(太字・ティール)が過程の前に1つ出る', cStyles.length === 4 && cStyles.filter(x => x.section).length === 3 && cStyles.filter(x => x.section).every(x => x.section.text === 'さいころを ふった じゅんばん' && Number(x.section.w) >= 700 && x.section.c !== 'rgba(0, 0, 0, 0)'), cStyles.map(x => x.section));
   check('共通画面: 過程の行は帯なし・行間が広い(1.7倍以上)', cStyles.filter(x => x.proc).length === 3 && cStyles.filter(x => x.proc).every(x => x.proc && x.proc.bg === 'rgba(0, 0, 0, 0)' && x.proc.lh / x.proc.fs >= 1.7 && x.proc.pt >= 12), cStyles.map(x => x.proc));
   check('共通のCSV == 教材内CSV(順位の列まで同じ)', commonCsv && eq(parseCsv(commonCsv).filter(r => r.length > 1), rows));
   check('★共通画面にもプレイヤー名(自由入力)は出ない', leaked === false);

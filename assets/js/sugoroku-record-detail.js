@@ -51,11 +51,13 @@
     return rows;
   }
 
-  var SECTION_TITLE = 'さいころをふったじゅんばん';   // 教材内・共通画面・CSV列名の3か所で同じ言葉(CSV_HEADER も本定数を使う)
+  // 表示の見出し(教材内・共通画面)は、ひらがなを読み取りやすいよう単語ごとに空白を入れる。CSV の列名は空白なし(表計算で扱いやすい)で、表示とは別の定数にする。
+  var SECTION_TITLE = 'さいころを ふった じゅんばん';
+  var CSV_PROCESS_TITLE = 'さいころをふったじゅんばん';
   var RANK_TITLE_FINAL = 'さいしゅうじゅんい';
   var RANK_TITLE_NOW = 'いまの じゅんい（とちゅうまで）';
   var CSV_RANK_HEADER = 'さいしゅうじゅんい';
-  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', CSV_RANK_HEADER, SECTION_TITLE];
+  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', CSV_RANK_HEADER, CSV_PROCESS_TITLE];
 
   function getProcessRows(entry) {
     var p = payloadOf(entry);
