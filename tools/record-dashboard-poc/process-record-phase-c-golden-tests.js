@@ -71,7 +71,7 @@ check('turnsOmitted: 「ほか N かいぶん」の行', SG.getProcessRows(rec('
 check('壊れたデータでも空・例外なし', SG.getProcessRows(null).length === 0 && SG.getProcessRows(rec('s', { turns: 'x' })).length === 0 && SG.getProcessRows(rec('s', { turns: [null, {}, { dice: 'a' }] })).length === 0);
 check('summaryText: ゴール/とちゅうまで', SG.summaryText(sgRec) === 'すごろく 20マス 2にん　3かい さいころをふった（とちゅうまで）' && SG.summaryText(rec('s', { cells: 10, players: 1, turnCount: 4, finished: true })).endsWith('（ゴール）'), SG.summaryText(sgRec));
 const sc = SG.buildDetailCsvRows([sgRec]);
-check('CSV 7列・末尾が「てばんごとのかてい」・ゴール列', sc[0].length === 7 && sc[0][6] === 'てばんごとのかてい' && sc[1][5] === 'とちゅうまで' && sc[1][6] === sr.map(r => r.label + ' ' + r.value).join(' / '), sc[1]);
+check('CSV 8列(Phase D後: 順位列が過程列の直前)・末尾が「てばんごとのかてい」・ゴール列・順位のない記録は順位欄が空', sc[0].length === 8 && sc[0][6] === 'さいしゅうじゅんい' && sc[0][7] === 'てばんごとのかてい' && sc[1][5] === 'とちゅうまで' && sc[1][6] === '' && sc[1][7] === sr.map(r => r.label + ' ' + r.value).join(' / '), sc[1]);
 
 // ───────── カップゲーム ─────────
 const cgTrials = [

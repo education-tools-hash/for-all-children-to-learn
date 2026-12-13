@@ -8,6 +8,8 @@
  * 保存形式（sugoroku_log の payload。1ゲーム=1レコード、手番ごとに追記して更新）:
  *   cells(マスの数), players(人数), turnCount(手番の数), finished(ゴールまで行ったか), durationSec(所要秒)
  *   turns[{n, who, dice, from, to, event}]（上限あり。超えたぶんは turnsOmitted）
+ *   ranks[{who, rank, done, pos}]（最終順位。ゴールした順に1位から、未ゴールは進んだマスの多い順に続け、同じマスは同順位。
+ *     途中の記録(finished が true でない)では「いまの順位」。人数が2人以上のときだけ表示。who は固定表記のみ）
  * who は「プレイヤー3」「CPU1」のような番号つき固定表記（変更可能なプレイヤー名は保存しない）。
  * event は教材が固定で持つイベント名のみ。カスタムマスの文字・写真は保存しない。正誤は作らない。
  *
@@ -50,7 +52,10 @@
   }
 
   var SECTION_TITLE = 'てばんごとの かてい';
-  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', 'てばんごとのかてい'];
+  var RANK_TITLE_FINAL = 'さいしゅうじゅんい';
+  var RANK_TITLE_NOW = 'いまの じゅんい（とちゅうまで）';
+  var CSV_RANK_HEADER = 'さいしゅうじゅんい';
+  var CSV_HEADER = ['日付', '時刻', 'マスのかず', 'にんずう', 'てばん', 'ゴール', CSV_RANK_HEADER, 'てばんごとのかてい'];
 
   function getProcessRows(entry) {
     var p = payloadOf(entry);
@@ -72,6 +77,33 @@
     if (isNum(p.turnsOmitted) && p.turnsOmitted > 0) rows.push({ label: 'ほか', value: Math.floor(p.turnsOmitted) + 'かいぶんは きろくしていません' });
     return rows;
   }
+
+  // 固定の呼び方(プレイヤーN / CPUN)だけを順位表示に使う。それ以外(自由入力が紛れた場合)は出さない。
+  var WHO_RE = /^(プレイヤー[0-9]{1,2}|CPU[0-9]{1,2})$/;
+  function getRanks(entry) {
+    var p = payloadOf(entry);
+    if (!Array.isArray(p.ranks)) return [];
+    var out = [];
+    p.ranks.forEach(function (r, i) {
+      if (!r || typeof r !== 'object' || typeof r.who !== 'string' || !WHO_RE.test(r.who) || !isNum(r.rank) || r.rank < 1) return;
+      out.push({ who: r.who, rank: Math.floor(r.rank), i: i });
+    });
+    out.sort(function (a, b) { return (a.rank - b.rank) || (a.i - b.i); });
+    return out;
+  }
+  function rankValue(entry) {
+    var rs = getRanks(entry);
+    if (rs.length < 2) return '';   // 1人用など、順位を付ける意味のない記録は出さない
+    return rs.map(function (r) { return r.rank + 'い ' + r.who; }).join('・');
+  }
+  // 結果の行(最終順位。途中の記録は「いまの じゅんい（とちゅうまで）」)。順位のない記録は [] 。
+  function getResultRows(entry) {
+    var v = rankValue(entry);
+    if (!v) return [];
+    return [{ label: payloadOf(entry).finished === true ? RANK_TITLE_FINAL : RANK_TITLE_NOW, value: v }];
+  }
+  // 共通の学習のきろくの詳細: 順位の行 + てばんごとの過程
+  function getDetailRows(entry) { return getResultRows(entry).concat(getProcessRows(entry)); }
   function summaryText(entry) {
     var p = payloadOf(entry);
     var t = 'すごろく';
@@ -83,7 +115,7 @@
   }
   function csvRow(entry, dt) {
     var p = payloadOf(entry);
-    return [dt.date, dt.time, isNum(p.cells) ? p.cells : '', isNum(p.players) ? p.players : '', isNum(p.turnCount) ? p.turnCount : '', p.finished === true ? 'ゴール' : 'とちゅうまで', processCsvText(entry)];
+    return [dt.date, dt.time, isNum(p.cells) ? p.cells : '', isNum(p.players) ? p.players : '', isNum(p.turnCount) ? p.turnCount : '', p.finished === true ? 'ゴール' : 'とちゅうまで', rankValue(entry), processCsvText(entry)];
   }
 
   return {
@@ -92,7 +124,11 @@
     CSV_PROCESS_HEADER: CSV_HEADER[CSV_HEADER.length - 1],
     CSV_PROCESS_JOINER: CSV_PROCESS_JOINER,
     getProcessRows: getProcessRows,
-    getDetailRows: getProcessRows,
+    getResultRows: getResultRows,
+    getDetailRows: getDetailRows,
+    RANK_TITLE_FINAL: RANK_TITLE_FINAL,
+    RANK_TITLE_NOW: RANK_TITLE_NOW,
+    CSV_RANK_HEADER: CSV_RANK_HEADER,
     processCsvText: processCsvText,
     summaryText: summaryText,
     CSV_HEADER: CSV_HEADER,

@@ -157,7 +157,7 @@ body{font-family:var(--font);font-size:var(--fs);background:#120a02;color:var(--
   position:fixed;inset:0;z-index:500;
   background:linear-gradient(150deg,#2a1504,#0d1a05);
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
-  padding:24px 16px 60px;overflow-y:auto;gap:12px;
+  padding:24px 16px 84px;overflow-y:auto;gap:12px;   /* 下 84px: 左下の固定ボタン(リンク・歯車・きろく)の下に最後の操作ボタンが隠れないように */
   -webkit-overflow-scrolling:touch;
 }
 .s-title{font-family:var(--font-d);font-size:clamp(1.8rem,8vw,3.5rem);font-weight:400;color:var(--gold);text-align:center;text-shadow:0 0 28px rgba(240,192,64,.5),3px 3px 0 rgba(0,0,0,.4);}
@@ -579,6 +579,7 @@ body.screen-locked #setbtn{
 /* MODALS */
 .mbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;align-items:center;justify-content:center;padding:16px;}
 .mbg.on{display:flex;}
+#goalmod{padding-bottom:84px;}   /* 結果画面: 左下の固定ボタン(リンク・歯車・きろく)と結果の枠が重ならないように */
 .mcard{
   background:var(--ui-bg);border-radius:22px;padding:24px 20px;
   max-width:310px;width:100%;text-align:center;
@@ -819,7 +820,11 @@ body.hc .name-input{background:rgba(255,255,255,.08);}
    歯車・パネルの位置は generate.js が挿入する共通ブロックの inline style(right:16px)で指定されているため、
    inline style に勝つには !important が必要。right と left の両方を指定して位置を左側に固定する。
    共通ブロック(a11y-panel: 自動挿入)自体は編集しない。 */
-#donomanaA11yBtn{right:auto !important;left:16px !important;}
+#donomanaA11yBtn{right:auto !important;left:154px !important;}
+/* 歯車の位置(left:154px): 左下には「学習のきろく」リンク(left:16px・幅約130px)が先にあり、歯車を left:16px に置くとリンクの左端に重なって
+   文字が欠けた。リンクの右隣(リンクの右端 146px + 余白 8px)に置く。ゲーム画面では盤面の下に64pxの帯を確保し、盤面(スクロールする
+   #bwrap)の中のマスが、下部のリンク・歯車・「きろく」ボタンの下に潜らないようにする(iPad横・48マスでマスと重なっていた)。 */
+#bwrap{margin-bottom:64px;}
 #donomanaA11yPanel{right:auto !important;left:16px !important;}
 </style>
 <!-- favicon: 自動挿入 (generate.js) -->
@@ -2042,6 +2047,17 @@ function sgFixedEventName(ev){
     return (ev&&typeof ev.tt==='string'&&sgFixedEv.has(ev.tt))?ev.tt:'';
   }catch(e){ return ''; }
 }
+// 最終順位(途中の記録では「いまの順位」)。ゴールした順に1位から、ゴールしていない人は進んだマスの多い順に続け、同じマスは同順位。
+// 保存するのは固定の呼び方(プレイヤーN / CPUN。プレイヤー名の自由入力は保存しない)・順位・ゴール済みか・位置だけ。
+function sgRanks(){
+  const whoOf=(p,i)=>p.cpu?p.name:('プレイヤー'+(i+1));
+  const fin=finOrd.filter(i=>players[i]);
+  const out=[];
+  fin.forEach((pi,ri)=>out.push({who:whoOf(players[pi],pi),rank:ri+1,done:true,pos:players[pi].pos}));
+  const rest=players.map((p,i)=>i).filter(i=>fin.indexOf(i)<0);
+  rest.forEach(i=>{ const ahead=rest.filter(j=>players[j].pos>players[i].pos).length; out.push({who:whoOf(players[i],i),rank:fin.length+1+ahead,done:false,pos:players[i].pos}); });
+  return out;
+}
 function sgRecStart(){
   if(!sgRecSaver) return;
   sgRecSaver.reset();
@@ -2053,6 +2069,7 @@ function sgRecSave(){
     const payload={ cells:sgRec.cells, players:sgRec.players, turnCount:sgRec.turnCount, finished:sgRec.finished,
       durationSec:Math.round((Date.now()-sgRec.startedAt)/1000), turns:sgRec.turns.map(t=>({...t})) };
     if(sgRec.turnsOmitted>0) payload.turnsOmitted=sgRec.turnsOmitted;
+    try{ payload.ranks=sgRanks(); }catch(e){}   // 順位の計算に失敗しても、記録の保存・遊びは止めない
     sgRecSaver.save(payload);
   }catch(e){}
 }
@@ -3704,7 +3721,20 @@ document.getElementById('rollbtn').addEventListener('click', ()=>{ if(isOnline) 
 
 // 先生・支援者向けの「きろく」ボタン(記録の一覧・過程・CSV)。遊びの進行には関与しない。
 if(sgRecReady&&typeof donomanaSugorokuRecordDetail!=='undefined'){
-  try{ donomanaProcessRecordViewer.mount({key:SG_RECORD_KEY,mod:donomanaSugorokuRecordDetail,csvPrefix:'sugoroku-kiroku',title:'すごろくのきろく'}); }catch(e){}
+  try{ donomanaProcessRecordViewer.mount({key:SG_RECORD_KEY,mod:donomanaSugorokuRecordDetail,csvPrefix:'sugoroku-kiroku',title:'すごろくのきろく',offsetLeft:210}); }catch(e){}
+  // 「きろく」ボタンは開始画面と結果画面(ゴール後)にだけ出し、ゲーム画面(盤面の上)には出さない。
+  // 盤面とボタンが重なって子どものタップを横取りしていたため。ボタンの出し分けはすごろく側だけで行い、共通の viewer は変えない。
+  try{
+    const sgRecBtn=document.getElementById('donomanaProcessRecordBtn');
+    const sgGame=document.getElementById('game'), sgGoal=document.getElementById('goalmod');
+    const sgSyncRecBtn=()=>{ try{ sgRecBtn.style.display=(sgGame.classList.contains('on')&&!sgGoal.classList.contains('on'))?'none':'inline-flex'; }catch(e){} };
+    if(sgRecBtn&&sgGame&&sgGoal&&typeof MutationObserver!=='undefined'){
+      const mo=new MutationObserver(sgSyncRecBtn);
+      mo.observe(sgGame,{attributes:true,attributeFilter:['class']});
+      mo.observe(sgGoal,{attributes:true,attributeFilter:['class']});
+      sgSyncRecBtn();
+    }
+  }catch(e){}
 }
 
 // ===== 同期 =====

@@ -67,6 +67,10 @@
         var line = el('div', null, (when ? when + '　' : '') + (typeof opts.summaryOf === 'function' ? opts.summaryOf(e) : mod.summaryText(e))); line.style.fontWeight = '700';
         card.appendChild(line);
         // 第2引数 log は、活動への束ねに同じ教材の全記録が要る教材(1件ずつ保存される教材)用。単独で足りるモジュールは無視する。
+        // 任意: 過程の前に出す「結果の行」(例: すごろくの最終順位)。この関数を持たない教材には何も出ない(後方互換)。
+        if (typeof mod.getResultRows === 'function') {
+          mod.getResultRows(e, log).forEach(function (r) { card.appendChild(el('div', { 'class': 'process-row' }, r.label + ' ' + r.value)); });
+        }
         var rows = mod.getProcessRows(e, log);
         if (rows.length) {
           var h = el('div', null, mod.SECTION_TITLE); h.style.cssText = 'font-weight:700;margin-top:4px;color:#00857B;';
