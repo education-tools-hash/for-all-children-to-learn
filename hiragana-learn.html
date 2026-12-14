@@ -1305,13 +1305,15 @@
   <div class="subtitle">たのしく おぼえよう 🌟</div>
 </header>
 
+<style>.tab-btn[data-tab="record"]{display:none !important;pointer-events:none !important;}</style>
 <nav class="nav-tabs">
   <button class="tab-btn active" data-tab="read"><span class="tab-emoji">🔊</span>よみあげ</button>
   <button class="tab-btn" data-tab="stroke"><span class="tab-emoji">✏️</span>ひつじゅん</button>
   <button class="tab-btn" data-tab="trace"><span class="tab-emoji">👆</span>なぞり</button>
   <button class="tab-btn" data-tab="quiz"><span class="tab-emoji">❓</span>クイズ</button>
   <button class="tab-btn" data-tab="match"><span class="tab-emoji">🎯</span>マッチング</button>
-  <button class="tab-btn" data-tab="record"><span class="tab-emoji">📊</span>きろく</button>
+  <!-- きろく: タブ列には出さない。入口は せってい の「この教材の きろく」(#recordViewBtn)。settings/helpと同じ非表示tab-btn方式で既存の切替・初期化を再利用する。 -->
+  <button class="tab-btn" data-tab="record" tabindex="-1" aria-hidden="true"><span class="tab-emoji">📊</span>きろく</button>
   <button class="tab-btn" data-tab="settings"><span class="tab-emoji">⚙️</span>せってい</button>
   <!-- Phase T5-E-A'': Donomana Help / Usage Guide Standard v1.0。つかいかたタブは、Common Chrome
        上部（Lock隣、donomanaHelpBtn）からのみ開く入口とし、既存settingsタブと同じ
@@ -1485,6 +1487,7 @@
   <!-- ===== きろく ===== -->
 <section id="record" class="section">
   <div class="card">
+    <button type="button" id="recordBackBtn" tabindex="0" style="display:block;min-height:44px;margin:0 auto 12px;border:2px solid #CCC;border-radius:50px;padding:10px 22px;font-size:0.9rem;font-weight:700;font-family:inherit;cursor:pointer;color:#555;background:#fff;">⚙️ せっていに もどる</button>
     <div class="section-title" style="color:var(--sky)">📊 きろく</div>
     <p style="text-align:center;color:#666;margin-bottom:16px;font-size:0.9rem">なぞり・クイズ・マッチングのきろくです</p>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px;">
@@ -1576,7 +1579,11 @@
         <span style="font-size:.7rem;background:#FFE0E0;padding:3px 9px;border-radius:50px;color:var(--coral);font-weight:700;">📱 iPad対応</span>
       </div>
     </div>
-  </section>
+    <div class="a11y-panel" id="recordEntryPanel">
+    <button type="button" id="recordViewBtn" tabindex="0" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:var(--sky);">📋 この教材の きろく</button>
+    <div style="font-size:.78rem;line-height:1.6;color:#666;margin-top:8px;text-align:center;">なぞり・クイズ・マッチングの きろくを みます（先生・支援者向け）</div>
+  </div>
+</section>
 
 <!-- Phase T5-E-A'': Donomana Help / Usage Guide Standard v1.0 §9 Required Structure。
      h2(このsectionのタイトル)→h3(大項目)→h4(小項目)の階層を守る。技術用語(judgmentProfile等)は
@@ -1608,7 +1615,7 @@
       <li>👆 なぞり：指でなぞって書く練習をします</li>
       <li>❓ クイズ：読み方を4択で答えます</li>
       <li>🎯 マッチング：ひらがなとカタカナを線でつなぎます</li>
-      <li>📊 きろく：取り組んだ内容を確認・書き出しできます</li>
+      <li>📋 この教材の きろく：せっていの中から、取り組んだ内容を確認・書き出しできます</li>
     </ul>
 
     <h3>なぞり</h3>
@@ -1639,7 +1646,7 @@
     </ul>
 
     <h3>記録</h3>
-    <p>いつ・どの活動に取り組んだかを記録できます。「📊 きろく」から確認でき、CSVファイルとして書き出すこともできます。記録は、そのときの取り組みを振り返るためのものです。一度の記録だけから、力や得意・不得意を判断するものではありません。なぞりで書いた字は、成功したときの記録と一緒に保存されます。記録画面から、実際に書いた字を後から見返すことができます。お手本を重ねて確認することもできます。書いた字の記録はこの端末のブラウザ内に保存されます。</p>
+    <p>いつ・どの活動に取り組んだかを記録できます。せっていの「📋 この教材の きろく」から確認でき、CSVファイルとして書き出すこともできます。記録は、そのときの取り組みを振り返るためのものです。一度の記録だけから、力や得意・不得意を判断するものではありません。なぞりで書いた字は、成功したときの記録と一緒に保存されます。記録画面から、実際に書いた字を後から見返すことができます。お手本を重ねて確認することもできます。書いた字の記録はこの端末のブラウザ内に保存されます。</p>
 
     <button id="helpCloseBtn" type="button" tabindex="0">とじる</button>
   </div>
@@ -4619,6 +4626,22 @@ document.addEventListener('keydown', function(e) {
     toggleFS();
   }
 });
+</script>
+<script>
+/* きろく入口の統一: せってい →「この教材の きろく」→「せっていに もどる」。
+   記録画面(#record)・初期化(updateRecordView)・CSV・削除は従来のまま、非表示のtab-btnのclickで再利用する。 */
+(function () {
+  function go(tab, focusId) {
+    var b = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
+    if (!b) return;
+    b.click();
+    setTimeout(function () { var el = document.getElementById(focusId); if (el && el.focus) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } } }, 150);
+  }
+  var open = document.getElementById('recordViewBtn');
+  var back = document.getElementById('recordBackBtn');
+  if (open) open.addEventListener('click', function () { go('record', 'recordBackBtn'); });
+  if (back) back.addEventListener('click', function () { go('settings', 'recordViewBtn'); });
+})();
 </script>
 </body>
 </html>

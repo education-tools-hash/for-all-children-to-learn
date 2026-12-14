@@ -138,7 +138,10 @@ const LEGACY_REG = { timestamp: TWO_DAYS_AGO_ISO, appId: 'register-app', activit
   check('next board starts clean: 5 pairs, all first-try, no leftover wrongWith', slog.length === 4 && slog[3].data.pairs.length === 5 && slog[3].data.pairs.every(p => p.attempts === 1 && p.wrongWith.length === 0), slog[3] && slog[3].data.pairs);
 
   section('A2. すうじ: 教材内きろく表示 / CSV');
-  await sp.locator('.tab-btn[data-tab="record"]').click();
+  // RECORD-ENTRY-UNIFY-1: 「きろく」タブは廃止。入口は せってい →「この教材の きろく」。
+  await sp.locator('#donomanaA11yBtn').click(); await sp.waitForTimeout(300);
+  await sp.locator('#donomanaSettingsProxy').click(); await sp.waitForTimeout(400);
+  await sp.locator('#recordViewBtn').click();
   await sp.waitForTimeout(250);
   const sRows = await sp.evaluate(() => [...document.querySelectorAll('#recordLog > div')].map(r => ({ proc: !!r.querySelector('.proc-rows'), title: r.querySelector('.proc-rows') ? r.querySelector('.proc-rows').firstElementChild.textContent : '', items: [...r.querySelectorAll('.proc-row')].map(x => x.textContent), html: r.innerHTML })));
   check('4 log rows shown newest first', sRows.length === 4, sRows.length);
