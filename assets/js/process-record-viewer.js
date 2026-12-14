@@ -9,6 +9,11 @@
  * 使い方: donomanaProcessRecordViewer.mount({ key, mod, csvPrefix, offsetLeft })
  *   key = 保存先localStorageキー、mod = *-record-detail.js のモジュール、csvPrefix = CSVのファイル名の頭。
  * 前提: Learning Record Foundation(donomanaRecordReadLog / donomanaRecordBuildCsv)が先に読み込まれていること。
+ *
+ * 任意の指定(既存の教材には影響しない):
+ *   noFloatingButton: true … 左下の「📋 きろく」ボタンを画面に出さない。入口は教材の設定の中に置き、mount()の戻り値の open(opener) で開く。
+ *   headerOf(container): 記録画面の先頭に任意の内容を差し込む(例: もぐらたたきの統計)。
+ *   zIndex: 記録画面の重なり順(設定がより上に重なる教材用)。
  */
 (function (root) {
   'use strict';
@@ -18,6 +23,7 @@
     if (text !== undefined) e.textContent = text;
     return e;
   }
+  var lastMounted = null; // 直近にmountしたもの。設定の中の入口(noFloatingButton)から openMounted(入口の要素) で開く
   function mount(opts) {
     if (!opts || !opts.key || !opts.mod || typeof document === 'undefined') return null;
     var mod = opts.mod;
@@ -44,11 +50,14 @@
     var list = el('div', { id: 'donomanaProcessRecordList' });
     list.style.cssText = 'overflow:auto;padding:8px 16px 16px;font-size:14px;line-height:1.6;';
     box.appendChild(head); box.appendChild(list); back.appendChild(box);
-    document.body.appendChild(btn); document.body.appendChild(back);
+    if (!opts.noFloatingButton) document.body.appendChild(btn);
+    document.body.appendChild(back);
+    if (opts.zIndex) back.style.zIndex = String(opts.zIndex);
 
     function readLog() { try { var l = root.donomanaRecordReadLog(opts.key); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
     function render() {
       list.innerHTML = '';
+      if (typeof opts.headerOf === 'function') { try { opts.headerOf(list); } catch (hx) { /* 差し込みの失敗は記録の表示に影響させない */ } }
       var log = readLog();
       if (!log.length) { list.appendChild(el('div', null, 'まだきろくがありません')); csv.disabled = true; return; }
       csv.disabled = false;
@@ -94,12 +103,24 @@
       }
     }
     var lastFocus = null;
-    function open() { lastFocus = document.activeElement; render(); back.hidden = false; back.style.display = 'flex'; close.focus(); }
+    function open(opener) { lastFocus = (opener && opener.focus) ? opener : document.activeElement; render(); back.hidden = false; back.style.display = 'flex'; close.focus(); }
     function shut() { back.hidden = true; back.style.display = 'none'; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
     btn.addEventListener('click', open);
     close.addEventListener('click', shut);
     back.addEventListener('click', function (ev) { if (ev.target === back) shut(); });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !back.hidden) { ev.stopPropagation(); shut(); } }, true);
+    // 設定の上に重ねて開く教材(自前のフォーカス閉じ込めを持つ設定)でも、Tabがこの画面の中だけを回るようにする。
+    // 開いている間だけ働き、下の設定の閉じ込めへはTabを渡さない。
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Tab' || back.hidden) return;
+      var f = Array.prototype.filter.call(box.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'), function (n) { return !n.disabled && n.getClientRects().length > 0; });
+      ev.stopPropagation();
+      if (!f.length) { ev.preventDefault(); return; }
+      var first = f[0], last = f[f.length - 1], act = document.activeElement;
+      if (!box.contains(act)) { ev.preventDefault(); first.focus(); }
+      else if (ev.shiftKey && act === first) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && act === last) { ev.preventDefault(); first.focus(); }
+    }, true);
     csv.addEventListener('click', function () {
       var text = root.donomanaRecordBuildCsv(mod.buildDetailCsvRows(readLog()));
       var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
@@ -110,7 +131,9 @@
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
     });
-    return { open: open, close: shut, render: render };
+    var inst = { open: open, close: shut, render: render };
+    lastMounted = inst;
+    return inst;
   }
   // 記録の保存側: 「1セッション=1レコード」を、最後の回答まで同じレコードに追記して更新する。
   // 画面を離れた・閉じた場合でも、そこまでの過程が残る(unloadイベントに頼らない)。保存に失敗しても遊びは止めない。
@@ -136,5 +159,5 @@
       reset: function () { ts = null; }
     };
   }
-  root.donomanaProcessRecordViewer = { mount: mount, createSessionSaver: createSessionSaver };
+  root.donomanaProcessRecordViewer = { mount: mount, createSessionSaver: createSessionSaver, openMounted: function (opener) { if (lastMounted) lastMounted.open(opener); } };
 })(typeof window !== 'undefined' ? window : this);

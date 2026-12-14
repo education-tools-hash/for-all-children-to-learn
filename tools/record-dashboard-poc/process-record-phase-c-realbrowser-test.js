@@ -49,6 +49,14 @@ function parseCsv(text) {
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return rows;
 }
+// RECORD-ENTRY-UNIFY-2A: 左下の「📋 きろく」は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click();
+  await page.waitForSelector('#donomanaProcessRecordList', { state: 'visible' });
+}
 async function readDownload(page, clickFn) {
   const [dl] = await Promise.all([page.waitForEvent('download'), clickFn()]);
   const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'procC-')), 'out.csv');
@@ -126,7 +134,7 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   check('回答前に離れた試行は記録されない(件数・内容とも変化なし)', clog.length === 2 && clog[1].payload.total === 1);
 
   section('A2. カップゲーム: 教材内きろく / CSV');
-  await cg.locator('#donomanaProcessRecordBtn').click();
+  await openRecordViaSettings(cg);
   const cgView = await cg.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
   // 読みやすさ直し(すごろくだけ): 他の教材のきろくビューアは行間・帯のスタイルが付かず従来どおり
   check('他の教材(cgView)のビューアは従来どおり(過程の行に追加スタイルなし・帯なし)', await cg.evaluate(() => { const rows = [...document.querySelectorAll('#donomanaProcessRecordList .process-row')]; return rows.length > 0 && rows.every(r => !r.getAttribute('style')) && document.querySelectorAll('#donomanaProcessRecordList .result-row').length === 0; }));
@@ -210,7 +218,7 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
   check('途中で離れたゲームも1件残る(finished=false・手番2・最初のゲームは不変)', slog2.length === 2 && slog2[1].payload.finished === false && slog2[1].payload.turnCount === 2 && slog2[1].payload.players === 1 && eq(slog2[0], s1), slog2.map(x => x.payload.finished));
 
   section('B2. すごろく: 教材内きろく / CSV');
-  await sp.locator('#donomanaProcessRecordBtn').click();
+  await openRecordViaSettings(sp);
   const sgView = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
   check('新しい順に2件', sgView.length === 2 && sgView[0].lines[0].includes('とちゅうまで') && sgView[1].lines[0].includes('ゴール'), sgView.map(v => v.lines[0]));
   // Phase D後: 2人以上のゴール済みの記録は、見出しの前に「さいしゅうじゅんい」の行が付く(1人用には付かない)
@@ -339,7 +347,7 @@ const SENT_NAME = 'ひみつSENTINEL名前', SENT_CELL = 'ひみつSENTINELマ�
 
   section('C2. じこくひょう: 教材内きろく / CSV');
   await tp.reload();
-  await tp.locator('#donomanaProcessRecordBtn').click();
+  await openRecordViaSettings(tp);
   const ttView = await tp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => ({ lines: [...d.children].map(c => c.textContent) })));
   // 読みやすさ直し(すごろくだけ): 他の教材のきろくビューアは行間・帯のスタイルが付かず従来どおり
   check('他の教材(ttView)のビューアは従来どおり(過程の行に追加スタイルなし・帯なし)', await tp.evaluate(() => { const rows = [...document.querySelectorAll('#donomanaProcessRecordList .process-row')]; return rows.length > 0 && rows.every(r => !r.getAttribute('style')) && document.querySelectorAll('#donomanaProcessRecordList .result-row').length === 0; }));

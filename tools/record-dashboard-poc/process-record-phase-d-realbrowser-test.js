@@ -48,6 +48,14 @@ function parseCsv(text) {
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return rows;
 }
+// RECORD-ENTRY-UNIFY-2A: 左下の「📋 きろく」は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click();
+  await page.waitForSelector('#donomanaProcessRecordList', { state: 'visible' });
+}
 async function readDownload(page, clickFn) {
   const [dl] = await Promise.all([page.waitForEvent('download'), clickFn()]);
   const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'procD-')), 'out.csv');
@@ -107,7 +115,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   ]);
   await lsSet(rg, 'ringo_potton_log', ringoSeed);
   await rg.reload();
-  await rg.click('#donomanaProcessRecordBtn');
+  await openRecordViaSettings(rg);
   const rtxt = await rg.locator('#donomanaProcessRecordList').innerText();
   check('教材内「きろく」: 過程の見出しと「ながれ」が出る', rtxt.includes('できごとの じゅんばん') && rtxt.includes('ながれ りんごを とった → りんごを とった → りんごを とった'), rtxt.slice(0, 300));
   check('教材内: かえされた/もどした を含む流れ', rtxt.includes('りんごを とった → りんごを とった → ほかの くだものを とった → かえされた → りんごを とった → じぶんで もどした → りんごを とった → りんごを とった'), rtxt);
@@ -151,8 +159,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   const mgSeed = mlog.concat([{ date: '12/10 09:00', score: 10, hits: 1, misses: 0, fumbles: 0, rate: 100, combo: 1, diff: 'easy', mode: 'time', time: 30, goal: null, holes: 9, schemaVersion: 1 }]);
   await lsSet(mg, 'mogura_v3', mgSeed);
   await mg.reload();
-  await mg.locator('#btnRec, #homeRecBtn').first().waitFor({ state: 'attached' });
-  await mg.click('#donomanaProcessRecordBtn');
+  await openRecordViaSettings(mg);
   const mtxt = await mg.locator('#donomanaProcessRecordList').innerText();
   const wantMg = MG.getProcessRows(m0).map(rowText), wantMgC = MG.getProcessRows(m0).map(commonText);
   check('教材内「きろく」: 1かいごとの かてい が実際の順序どおり', mtxt.includes('1かいごとの かてい') && wantMg.length > 0 && wantMg.every(t => mtxt.includes(t)), mtxt.slice(0, 300));
@@ -200,7 +207,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   // --- どっちがいい？(教材内きろくなし → 新設) ---
   const dp = await ctx.newPage(); watch(dp);
   await dp.goto(url('dotchiga-ii-app.html'));
-  await dp.click('#donomanaProcessRecordBtn');
+  await openRecordViaSettings(dp);
   const dtxt = await dp.locator('#donomanaProcessRecordList').innerText();
   const dwant = DC.getProcessRows(dlog[2], dlog).map(rowText), dcust = DC.getProcessRows(dlog[4], dlog).map(rowText);
   const dwantC = DC.getProcessRows(dlog[2], dlog).map(commonText), dcustC = DC.getProcessRows(dlog[4], dlog).map(commonText);
@@ -224,15 +231,15 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   const dtimeline = await readDownload(cp, () => cp.click('#csv-export-btn'));
   const dtl = parseCsv(dtimeline).filter(r => r.length > 1);
   check('★どっちがいい？ 共通CSV(7列)の要約にも自由入力が出ない・列構成は7列のまま', dtl[0].length === 7 && dtl.filter(r => r[2] === 'どっちがいい？').length >= 1 && !dtl.filter(r => r[2] === 'どっちがいい？').join('\n').includes(SENT) && dtl.filter(r => r[2] === 'どっちがいい？' && r[5] === 'カスタムの せんたくを しました').length === 2, dtl.map(r=>r.join('|')));
-  // 教材内の既存の設定画面の「きろく」一覧と、その CSV
+  // RECORD-ENTRY-UNIFY-2A: 設定内の自前の一覧と英語見出しCSVは廃止(行き先は共有ビューアに一本化)。廃止されたこと・CSVが共有ビューアの形であることを確認する。
   await dp.reload();
   await dp.evaluate(() => document.getElementById('settingsBtn').click());
   await dp.waitForTimeout(400);
-  const dlist = await dp.locator('#recordList').innerText();
-  check('★どっちがいい？ 教材内の一覧: 固定は言葉・カスタムは「カスタム」・自由入力は出ない', dlist.includes('バナナ') && dlist.includes('りんご') && (dlist.match(/カスタム/g) || []).length === 2 && !dlist.includes(SENT), dlist);
-  const dcsvOld = await readDownload(dp, () => dp.evaluate(() => document.getElementById('recordCsvBtn').click()));
-  const dold = parseCsv(dcsvOld).filter(r => r.length > 1);
-  check('★どっちがいい？ 教材内の既存CSV: 列は従来の11列のまま・selectedLabel 列にカスタムの自由入力が出ない', dold[0].length === 11 && dold[0][6] === 'selectedLabel' && !dcsvOld.includes(SENT) && dold.slice(1).filter(r => r[6] === 'カスタム').length === 2 && dold[1][6] === 'バナナ', dold.map(r => r[6]));
+  check('どっちがいい？ 設定内の自前の一覧・CSVボタンは廃止され、入口は「この教材の きろく」', !(await dp.$('#recordList')) && !(await dp.$('#recordCsvBtn')) && (await dp.locator('#recordViewBtn').innerText()).includes('この教材の きろく'));
+  const dcsvNew = await (async () => { await dp.locator('#recordViewBtn').click(); return readDownload(dp, () => dp.click('#donomanaProcessRecordCsv')); })();
+  const dnew = parseCsv(dcsvNew).filter(r => r.length > 1);
+  check('★どっちがいい？ 教材別CSVは共有ビューアの形(日本語見出し)・カスタムの自由入力が出ない', dnew[0][0] === '日付' && dnew[0][dnew[0].length - 1] === 'えらんだかてい' && !dcsvNew.includes(SENT) && dnew.slice(1).filter(r => r[5] === 'カスタム').length === 2);
+  await dp.keyboard.press('Escape');
 
   // --- みるとひろがる ---
   const hp = await ctx.newPage(); watch(hp);
@@ -266,7 +273,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   // --- さかなつり(教材内なし → 新設) ---
   const kp = await ctx.newPage(); watch(kp);
   await kp.goto(url('sakana-tsuri.html'));
-  await kp.click('#donomanaProcessRecordBtn');
+  await openRecordViaSettings(kp);
   const ktxt = await kp.locator('#donomanaProcessRecordList').innerText();
   const kwant = SK.getProcessRows(sklog[1], sklog).map(rowText), kwantC = SK.getProcessRows(sklog[1], sklog).map(commonText);
   check('さかなつり 教材内: 活動ごとの試行(結果と時間)が出る', ktxt.includes('つりの かてい') && kwant.length === 2 && kwant.every(w => ktxt.includes(w)) && ktxt.includes('1かいめ ちいさい オレンジの魚を つった（8びょう）'), ktxt.slice(0, 400));
@@ -301,7 +308,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   check('既存の共通カード: 要約文は従来どおり(もぐらたたき/りんごポットン)', (await cardsOf('もぐらたたき').first().innerText()).includes('スコア') && (await cardsOf('りんごポットン').first().innerText()).includes('りんごを'));
 
   // ════════════════ E. 「📋 きろく」ボタンが子どもの主操作と重ならない ════════════════
-  section('E. 📋 きろくボタンの位置(主操作との重なり)');
+  section('E. 左下の「📋 きろく」ボタンが遊び画面に出ない(入口は設定の中。主操作との重なりは起きない)');
   for (const [f, name] of [['dotchiga-ii-app.html', 'どっちがいい？'], ['sakana-tsuri.html', 'さかなつり'], ['ringo-potton-app.html', 'りんごポットン'], ['mogura-tataki.html', 'もぐらたたき']]) {
     for (const vp of [{ width: 1100, height: 1000 }, { width: 390, height: 780 }, { width: 820, height: 1180 }]) {
       const pg = await ctx.newPage(); watch(pg); await pg.setViewportSize(vp);
@@ -316,7 +323,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
         }).map(el => (el.id || el.className || el.tagName) + '');
         return { w: R.width, h: R.height, hits };
       });
-      check(name + ' ' + vp.width + 'x' + vp.height + ': ボタン44px以上・主操作と重ならない', !r.missing && r.h >= 44 && r.hits.length === 0, r);
+      check(name + ' ' + vp.width + 'x' + vp.height + ': 左下の「📋 きろく」ボタンが出ない', r.missing === true, r);
       await pg.close();
     }
   }

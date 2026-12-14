@@ -89,8 +89,8 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
     const recGoal = r.rec ? { w: Math.round(r.rec.right - r.rec.left), h: Math.round(r.rec.bottom - r.rec.top) } : null;
     const row = { vp: vn + ' ' + w + 'x' + h, cells, cellN: gameRow.cellN, setup: setupOverlap, game: gameRow.navGear + gameRow.gearRoll + gameRow.navRoll + gameRow.cellNav + gameRow.cellGear + gameRow.cellRoll, goal: goalOverlap };
     table.push(row);
-    check(vn + ' ' + cells + 'マス(' + gameRow.cellN + '): 開始画面=「きろく」あり(44px以上)・重なり0 / ゲーム画面=「きろく」なし・マスと下部要素・歯車とリンク・歯車と「さいころ！」の重なり0 / 結果画面=「きろく」あり・重なり0',
-      !!recSetup && recSetup.h >= 44 && recSetup.w >= 44 && setupOverlap === 0 && gameRow.recShown === false && row.game === 0 && !!recGoal && recGoal.h >= 44 && goalOverlap === 0, { row, gameRow, recSetup, recGoal });
+    check(vn + ' ' + cells + 'マス(' + gameRow.cellN + '): 開始画面=左下の「きろく」なし・重なり0 / ゲーム画面=「きろく」なし・マスと下部要素・歯車とリンク・歯車と「さいころ！」の重なり0 / 結果画面=左下の「きろく」なし・重なり0',
+      recSetup === null && setupOverlap === 0 && gameRow.recShown === false && row.game === 0 && recGoal === null && goalOverlap === 0, { row, gameRow, recSetup, recGoal });
     await ctx.close();
   }
   console.log('\n  重なりの数値(交差面積 px²。すべて 0 であること)');
@@ -120,6 +120,9 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
     await sp.waitForTimeout(250);
   }
   const recBtnShown = () => sp.evaluate(() => { const b = document.getElementById('donomanaProcessRecordBtn'); return !!b && getComputedStyle(b).display !== 'none'; });
+  // RECORD-ENTRY-UNIFY-2A: 左下の「📋 きろく」は廃止。記録は 歯車 → せってい → 「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+  const openRecordFromSettings = async () => { await sp.locator('#donomanaA11yBtn').click(); await sp.waitForTimeout(300); await sp.locator('#donomanaSettingsProxy').click(); await sp.waitForTimeout(500); await sp.locator('#recordViewBtn').click(); await sp.waitForSelector('#donomanaProcessRecordList', { state: 'visible' }); };
+  const leaveRecordSettings = async () => { await sp.keyboard.press('Escape'); await sp.waitForTimeout(200); await sp.locator('#setcl').click(); await sp.waitForTimeout(300); };
 
   section('B1. ふたりで遊ぶ: プレイヤー2が先にゴール → プレイヤー1がゴール(ゴール順の順位)');
   await sp.goto(url('sugoroku-app.html')); await sp.evaluate(() => localStorage.clear());
@@ -135,19 +138,19 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
   await sp.evaluate(() => { players[0].pos = nC - 2; });
   guard = 0; while (!(await goalOn()) && guard++ < 12) await rollOnce();
   await sp.waitForFunction(() => document.getElementById('goalmod').classList.contains('on'), null, { timeout: 30000 }); await sp.waitForTimeout(500);
-  check('結果画面では「📋 きろく」が出る', (await recBtnShown()) === true);
+  check('結果画面にも左下の「📋 きろく」は出ない(入口は設定の中)', (await recBtnShown()) === false);
   const log1 = await lsGet(sp, 'sugoroku_log');
   const g1 = log1[0].payload;
   check('ゴール済みの保存: finished=true・1位=ゴールした人(プレイヤー2)・2位=プレイヤー1・両方 done', g1.finished === true && eq(g1.ranks.map(r => [r.who, r.rank, r.done]), [['プレイヤー2', 1, true], ['プレイヤー1', 2, true]]), g1.ranks);
   check('既存の保存(cells/players/turnCount/turns)は従来どおり・ranks だけが増えた', g1.cells === 20 && g1.players === 2 && typeof g1.turnCount === 'number' && Array.isArray(g1.turns) && g1.turns.length === g1.turnCount, Object.keys(g1));
   check('★プレイヤー名(自由入力)は記録に出ない', !JSON.stringify(log1).includes('SENTINEL') && !JSON.stringify(log1).includes('ひみつ'));
-  // 結果画面から「きろく」を開く
-  await sp.locator('#donomanaProcessRecordBtn').click();
+  // 入口変更に伴う手順の更新: 結果画面は全画面の幕が歯車を覆うため、「もういちど」で開始画面へ戻ってから、設定の「この教材の きろく」を開く
+  await sp.locator('#rbtn').click();
+  await openRecordFromSettings();
   const view1 = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => [...d.children].map(c => c.textContent)));
   check('結果画面の「きろく」: さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1 が先頭に出る(要約文は従来どおり)', view1.length === 1 && view1[0][0].includes('すごろく 20マス 2にん') && view1[0][0].includes('（ゴール）') && view1[0][1] === 'さいしゅうじゅんい 1い プレイヤー2・2い プレイヤー1' && view1[0][2] === 'さいころを ふった じゅんばん', view1);
-  await sp.keyboard.press('Escape');
-  await sp.locator('#rbtn').click();   // もういちど(開始画面へ)
-  check('開始画面に戻ると「📋 きろく」が出る', (await recBtnShown()) === true);
+  await leaveRecordSettings();
+  check('開始画面に戻っても左下の「📋 きろく」は出ない', (await recBtnShown()) === false);
 
   section('B2. ふたりで遊ぶ: 途中で離れる(同じマスは同順位・いまの じゅんい)');
   await openGame(2, 0);
@@ -172,7 +175,7 @@ const area = (a, b) => { const w = Math.min(a.right, b.right) - Math.max(a.left,
   await sp.evaluate(l => { const a = JSON.parse(localStorage.getItem('sugoroku_log')); a.unshift(l); localStorage.setItem('sugoroku_log', JSON.stringify(a)); }, legacy);
   await sp.reload(); await sp.waitForSelector('#gobtn');
   const all = await lsGet(sp, 'sugoroku_log');
-  await sp.locator('#donomanaProcessRecordBtn').click();
+  await openRecordFromSettings();
   const view = await sp.evaluate(() => [...document.querySelectorAll('#donomanaProcessRecordList > div')].map(d => [...d.children].map(c => c.textContent)));
   check('4件・新しい順(旧記録は最後)', view.length === 4 && view[3][0].includes('12/12 03:00'), view.map(v => v[0]));
   const rankLineOf = lines => lines.find(t => t.startsWith('さいしゅうじゅんい') || t.startsWith('いまの じゅんい'));
