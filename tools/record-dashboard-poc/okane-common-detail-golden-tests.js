@@ -93,8 +93,8 @@ section('5. CSV Parity — getCsvActions(), exact 4-column shape (App-local「�
   check('getCsvActions returns exactly 1 action', actions.length === 1, actions.length);
   const rawAll = Object.keys(FIXTURES).map(k => FIXTURES[k]);
   const rows = actions[0].buildRows(rawAll);
-  check('CSV header has exactly 4 columns', rows[0].length === 4, rows[0]);
-  check('CSV header matches App-local header exactly', JSON.stringify(rows[0]) === JSON.stringify(['日付', '時刻', 'しゅるい', 'ないよう']), rows[0]);
+  check('CSV header: 既存の4列 + 末尾の「かてい」列(Phase E)で5列', rows[0].length === 5, rows[0]);
+  check('CSV header: 既存の4列は変わらず、末尾に「かてい」を足した', JSON.stringify(rows[0]) === JSON.stringify(['日付', '時刻', 'しゅるい', 'ないよう', 'かてい']), rows[0]);
   check('CSV has 1 data row per fixture', rows.length - 1 === Object.keys(FIXTURES).length, rows.length - 1);
 
   const shopRowIdx = 1 + Object.keys(FIXTURES).indexOf('shop_normal');

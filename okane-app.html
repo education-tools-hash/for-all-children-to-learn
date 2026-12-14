@@ -1853,8 +1853,13 @@ function okaneEscapeHtml(s) {
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
   });
 }
-function logActivity(type, detail) {
-  activityLog.push({ ts: new Date().toISOString(), type, detail, schemaVersion: 1 });
+// 第3引数 data(任意)は、問題ごとの過程を表示するための構造化項目(Phase E)。数値と固定の言葉だけを入れる
+// (組み込みの商品名・コインとおさつの名前・金額・回数)。じぶんでつくった商品の名前は入れない。
+// 旧記録(data なし)はこれまでどおり detail の文章だけで読める。type / detail の意味は変えない。
+function logActivity(type, detail, data) {
+  const entry = { ts: new Date().toISOString(), type, detail, schemaVersion: 1 };
+  if (data && typeof data === 'object') entry.data = data;
+  activityLog.push(entry);
   const saveResult = saveActivityLog();
   if (!saveResult.ok) {
     // Phase LEARNING-RECORD-STORAGE-SAVE-SAFETY-1: 保存失敗時、in-memoryのactivityLogに
@@ -1864,6 +1869,13 @@ function logActivity(type, detail) {
     return;
   }
   if (activityLog.length > 200) { activityLog = activityLog.slice(-200); saveActivityLog(); }
+}
+// 構造化項目のある記録だけ、問題ごとの過程の行(共通の学習のきろく・CSVと同じ文言)を足す。旧記録は何も足さない。
+function okaneProcessLine(e) {
+  try {
+    const rows = donomanaOkaneRecordDetail.getDetailRows(e);
+    return rows.map(r => `<br><small>${okaneEscapeHtml(r.label)}：${okaneEscapeHtml(r.value)}</small>`).join('');
+  } catch (x) { return ''; }
 }
 function formatLogDate(iso) {
   const d = new Date(iso);
@@ -1986,7 +1998,7 @@ function renderRecords() {
     logBox.innerHTML = `<div class="activity-log-list">${recent.map(e=>`
       <div class="activity-log-row" ${e.type==='mistake'?'style="background:#FFF0F0"':''}>
         <span class="log-date">${okaneEscapeHtml(formatLogDate(e.ts))}</span>
-        <span>${e.type==='match'?'🎯':e.type==='shop'?'🛒':e.type==='mistake'?'❌':e.type==='mondai'?'📝':'📌'} ${okaneEscapeHtml(e.detail)}</span>
+        <span>${e.type==='match'?'🎯':e.type==='shop'?'🛒':e.type==='mistake'?'❌':e.type==='mondai'?'📝':'📌'} ${okaneEscapeHtml(e.detail)}${okaneProcessLine(e)}</span>
       </div>`).join('')}</div>`;
   }
 }
@@ -2364,7 +2376,7 @@ function matchClick(side, id) {
       lEl.classList.remove('selected'); lEl.classList.add('correct');
       rEl.classList.remove('selected'); rEl.classList.add('correct');
       matchCorrect++; recordStat('matchCorrectTotal'); speakMoney('せいかい！'); updateMatchScore();
-      if(matchCorrect===matchPairs.length) { recordStat('matchPerfect'); logActivity('match', `ぜんもんせいかい！（${matchPairs.length}もん）`); setTimeout(()=>{speakMoney('ぜんぶせいかい！やったね！');showConfetti();},300); }
+      if(matchCorrect===matchPairs.length) { recordStat('matchPerfect'); logActivity('match', `ぜんもんせいかい！（${matchPairs.length}もん）`, { k: 'match_done', pairs: matchPairs.length }); setTimeout(()=>{speakMoney('ぜんぶせいかい！やったね！');showConfetti();},300); }
     } else {
       lEl.classList.remove('selected'); lEl.classList.add('wrong');
       rEl.classList.remove('selected'); rEl.classList.add('wrong');
@@ -2373,7 +2385,7 @@ function matchClick(side, id) {
       if (leftItem && rightItem) {
         const leftName = moneyDisplayName(leftItem.id, leftItem.type);
         recordStat('matchWrongTotal');
-        logActivity('mistake', `「${leftName}」の えを ¥${rightItem.value.toLocaleString()} と まちがえた（せいかいは ¥${leftItem.value.toLocaleString()}）`);
+        logActivity('mistake', `「${leftName}」の えを ¥${rightItem.value.toLocaleString()} と まちがえた（せいかいは ¥${leftItem.value.toLocaleString()}）`, { k: 'match_wrong', target: leftName, chosen: rightItem.value, answer: leftItem.value });
       }
       speakMoney('もういちど');
       setTimeout(()=>{lEl.classList.remove('wrong');rEl.classList.remove('wrong');},600);
@@ -2681,13 +2693,13 @@ function confirmPayment() {
   if(total===0){ speakMoney('しょうひんをえらんでください'); return; }
   if(paidAmount<total){
     recordStat('shopInsufficientAttempts');
-    logActivity('mistake', `¥${total.toLocaleString()}の おかいものに ¥${paidAmount.toLocaleString()}を いれて たりなかった（あと ¥${(total-paidAmount).toLocaleString()}）`);
+    logActivity('mistake', `¥${total.toLocaleString()}の おかいものに ¥${paidAmount.toLocaleString()}を いれて たりなかった（あと ¥${(total-paidAmount).toLocaleString()}）`, { k: 'shop_short', total: total, paid: paidAmount });
     speakMoney('おかねがたりません');
     return;
   }
   const change=paidAmount-total;
   recordStat('shopCompleted'); recordStat('shopTotalSpent', total);
-  logActivity('shop', `¥${total.toLocaleString()}のおかいもの（おつり ¥${change.toLocaleString()}）`);
+  logActivity('shop', `¥${total.toLocaleString()}のおかいもの（おつり ¥${change.toLocaleString()}）`, { k: 'shop_done', total: total, paid: paidAmount, change: change });
   speakMoney(change===0?'おかいものできました！ぴったりでした！':`おかいものできました！おつりは ${change.toLocaleString()}えんです！`);
   showConfetti();
   showOtsuuri(change);
@@ -2725,6 +2737,7 @@ function buildWordProblems(difficulty) {
     problems.push({
       text: `${it.emoji} ${it.name}は ${it.price.toLocaleString()}えんです。${pay.toLocaleString()}えん はらうと、おつりは いくらですか？`,
       emojis: [it.emoji],
+      rec: { qt: 'change', items: [{ name: it.name, price: it.price }], paid: pay },   // 記録用(組み込み商品のみ)
       answer: change,
       choices: makeChoices(change, difficulty==='easy' ? 40 : 400),
       hints: [
@@ -2743,6 +2756,7 @@ function buildWordProblems(difficulty) {
     problems.push({
       text: `${a.emoji} ${a.name}（${a.price.toLocaleString()}えん）と ${b.emoji} ${b.name}（${b.price.toLocaleString()}えん）を かいます。あわせて いくらですか？`,
       emojis: [a.emoji, b.emoji],
+      rec: { qt: 'sum', items: [{ name: a.name, price: a.price }, { name: b.name, price: b.price }], paid: null },   // 記録用(組み込み商品のみ)
       answer: total,
       choices: makeChoices(total, difficulty==='easy' ? 40 : 400),
       hints: [
@@ -2790,7 +2804,7 @@ function renderMondaiQuestion() {
   mondaiAnswered = false;
   if (mondaiIndex >= mondaiQueue.length) {
     recordStat('mondaiPerfect', mondaiCorrectCount===mondaiQueue.length ? 1 : 0);
-    logActivity('mondai', `もんだい ぜんぶ かんりょう！（${mondaiCorrectCount}/${mondaiQueue.length}もん せいかい）`);
+    logActivity('mondai', `もんだい ぜんぶ かんりょう！（${mondaiCorrectCount}/${mondaiQueue.length}もん せいかい）`, { k: 'mondai_done', correct: mondaiCorrectCount, total: mondaiQueue.length });
     if (mondaiCorrectCount===mondaiQueue.length) showConfetti();
     document.getElementById('mondaiArea').innerHTML = `
       <div class="mondai-card mondai-complete">
@@ -2871,7 +2885,7 @@ function answerMondai(value, btn) {
     btn.classList.add('wrong');
     allBtns.forEach(b => { if (parseInt(b.textContent.replace(/[¥,]/g,'')) === q.answer) b.classList.add('correct'); });
     recordStat('mondaiWrongTotal');
-    logActivity('mistake', `もんだい「${q.text}」で ¥${value.toLocaleString()} と こたえたが、せいかいは ¥${q.answer.toLocaleString()}`);
+    logActivity('mistake', `もんだい「${q.text}」で ¥${value.toLocaleString()} と こたえたが、せいかいは ¥${q.answer.toLocaleString()}`, { k: 'mondai_wrong', qt: q.rec ? q.rec.qt : null, items: q.rec ? q.rec.items : null, paid: q.rec ? q.rec.paid : null, chosen: value, answer: q.answer });
     fb.textContent = `ざんねん… せいかいは ¥${q.answer.toLocaleString()} でした`;
     fb.className = 'mondai-feedback ng';
     speakMoney(`ざんねん。せいかいは ${q.answer.toLocaleString()}えんでした`);

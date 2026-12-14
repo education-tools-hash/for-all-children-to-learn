@@ -15,8 +15,11 @@
  * CSV(1987-1992行目)も日付/時刻/しゅるい/ないようの4列のみで、それ以上の
  * 構造化fieldを出力していない）。
  *
- * したがってgetDetailRows()は意図的に空配列を返す——detail文字列から
+ * したがって旧記録(data なし)では、getDetailRows()は空配列を返す——detail文字列から
  * 金額や正誤を推測・逆算しない（Phase §5.4 No Invented Semantics）。
+ * 【Phase E 過程記録】新しい記録は entry.data(okane-app.html の logActivity 第3引数: 数値と
+ * 固定の言葉だけ)を持ち、その記録だけ問題ごとの過程の行を返す。教材内・共通画面・CSV(末尾の「かてい」列)
+ * が同じ関数を使う。
  * summary（=detail）とactivity（=type、既存ACTIVITY_LABELSで学習アプリ側と
  * 共有のshop/mondai/mistake/matchラベルが定義済み）は既にLevel 1として
  * Common側へ表示済みのため、Level 2として追加できる保存済みfieldが
@@ -45,11 +48,58 @@
     return TYPE_LABELS[type] || 'その他';
   }
 
-  // Level 2 Detail rows: 保存済みの追加structured fieldが存在しないため、
-  // 常に空配列(§5.4、上記コメント参照)。呼び出し側(record-dashboard-
-  // foundation.js)はこれをそのままgetDetails()の戻り値として使う。
+  // Level 2 Detail rows(Phase E 過程記録): 新しい記録は構造化項目 entry.data(okane-app.html の logActivity 第3引数)を持つ。
+  // data がある記録だけ、問題ごとの過程の行を1行返す。旧記録(文章 detail だけ)は常に空配列(文章からの逆算はしない)。
+  // data には数値と固定の言葉(組み込みの商品名・コインとおさつの名前)だけが入る。じぶんでつくった商品の名前は保存されない。
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function yen(v) { return Math.floor(v) + '円'; }
+  function safeName(v) {
+    if (typeof v !== 'string') return '';
+    var t = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    return (t.length >= 1 && t.length <= 20) ? t : '';
+  }
+  var PROCESS_LABELS = { match_wrong: 'マッチング', match_done: 'マッチング', mondai_wrong: 'もんだい', mondai_done: 'もんだい', shop_short: 'おかいもの', shop_done: 'おかいもの' };
+  function processRow(entry) {
+    var d = (entry && typeof entry === 'object' && entry.data && typeof entry.data === 'object') ? entry.data : null;
+    if (!d || typeof d.k !== 'string') return null;
+    var v = '';
+    if (d.k === 'match_wrong') {
+      var tn = safeName(d.target);
+      if (!tn || !isNum(d.chosen) || !isNum(d.answer)) return null;
+      v = tn + 'の え：' + yen(d.chosen) + 'を えらんだ（せいかいは ' + yen(d.answer) + '）';
+    } else if (d.k === 'match_done') {
+      if (!isNum(d.pairs)) return null;
+      v = 'ぜんぶ せいかい（' + Math.floor(d.pairs) + 'もん）';
+    } else if (d.k === 'mondai_wrong') {
+      if (!Array.isArray(d.items) || !d.items.length || d.items.length > 2 || !isNum(d.chosen) || !isNum(d.answer)) return null;
+      var parts = [];
+      for (var i = 0; i < d.items.length; i++) {
+        var it = d.items[i], nm = it && safeName(it.name);
+        if (!nm || !isNum(it.price)) return null;
+        parts.push(nm + ' ' + yen(it.price));
+      }
+      var head = parts.join(' と ');
+      if (d.qt === 'change' && isNum(d.paid)) head += '・' + yen(d.paid) + ' はらう';
+      v = head + '：' + yen(d.chosen) + 'を えらんだ（せいかいは ' + yen(d.answer) + '）';
+    } else if (d.k === 'mondai_done') {
+      if (!isNum(d.correct) || !isNum(d.total)) return null;
+      v = Math.floor(d.correct) + '/' + Math.floor(d.total) + 'もん せいかい';
+    } else if (d.k === 'shop_short') {
+      if (!isNum(d.total) || !isNum(d.paid)) return null;
+      v = 'ごうけい ' + yen(d.total) + '：' + yen(d.paid) + 'では たりなかった（あと ' + yen(d.total - d.paid) + '）';
+    } else if (d.k === 'shop_done') {
+      if (!isNum(d.total) || !isNum(d.change)) return null;
+      v = 'ごうけい ' + yen(d.total) + (isNum(d.paid) ? '：' + yen(d.paid) + 'を はらった' : '') + '（おつり ' + yen(d.change) + '）';
+    } else return null;
+    return { label: PROCESS_LABELS[d.k], value: v };
+  }
   function getDetailRows(entry) {
-    return [];
+    var r = processRow(entry);
+    return r ? [r] : [];
+  }
+  function processCsvText(entry) {
+    var r = processRow(entry);
+    return r ? (r.label + ' ' + r.value) : '';
   }
 
   // ────────────────────────────────────────────────────────────
@@ -57,7 +107,9 @@
   //  行内容。「# サマリー」sectionは非Foundation storageのため対象外）。
   // ────────────────────────────────────────────────────────────
 
-  var CSV_HEADER = ['日付', '時刻', 'しゅるい', 'ないよう'];
+  // 既存の4列の後ろに、過程の列を足す(旧記録は空)。
+  var CSV_PROCESS_HEADER = 'かてい';
+  var CSV_HEADER = ['日付', '時刻', 'しゅるい', 'ないよう', CSV_PROCESS_HEADER];
 
   function formatCsvDateTime(timeValue) {
     try {
@@ -83,7 +135,8 @@
         dt.date,
         dt.time,
         typeLabel(entry.type),
-        (typeof entry.detail === 'string') ? entry.detail : ''
+        (typeof entry.detail === 'string') ? entry.detail : '',
+        processCsvText(entry)
       ]);
     });
     return rows;
@@ -94,6 +147,8 @@
     TYPE_LABELS: TYPE_LABELS,
     typeLabel: typeLabel,
     getDetailRows: getDetailRows,
+    processCsvText: processCsvText,
+    CSV_PROCESS_HEADER: CSV_PROCESS_HEADER,
     CSV_HEADER: CSV_HEADER,
     formatCsvDateTime: formatCsvDateTime,
     buildDetailCsvRows: buildDetailCsvRows

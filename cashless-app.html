@@ -1327,6 +1327,7 @@
   <div class="row" id="rowRecord">
     <p class="row-label" id="lblRecord">がくしゅうの きろく</p>
     <p class="note" id="recordCount">この端末に 0けん</p>
+    <button type="button" class="opt-btn" id="recordViewBtn">📋 この教材の きろく</button>
     <button type="button" class="opt-btn" id="recordClearBtn">きろくを すべて けす</button>
     <div class="inline-confirm" id="recordClearConfirm" role="group" aria-labelledby="recordClearQuestion" hidden>
       <p class="note" id="recordClearQuestion">ほんとうに、この端末の きろくを すべて けしますか？</p>
@@ -1337,6 +1338,19 @@
     </div>
     <p class="note">はらう まで おわる たびに、日時・たいけんの しゅるい・きんがく・えらびなおした かいすう などを この端末の ブラウザにだけ ほぞんします。がめん左下の「学習のきろく」で 見られます。</p>
   </div>
+</section>
+
+<!-- この教材の きろく(設定から開く。体験中の画面には出さない。先生・支援者用) -->
+<section class="sheet" id="recordSheet" hidden tabindex="-1" aria-labelledby="recordTitle">
+  <div class="sheet-head">
+    <h2 id="recordTitle">この教材の きろく</h2>
+    <button type="button" class="close-btn" id="recordClose">せっていに もどる</button>
+  </div>
+  <div class="row">
+    <button type="button" class="opt-btn" id="recordCsvBtn">📄 CSVで ほぞん</button>
+    <p class="note">あたらしい じゅんに ならんでいます。おくった あいての なまえや、いれた ばんごうは きろくに ありません。</p>
+  </div>
+  <div id="recordList"></div>
 </section>
 
 <!-- help (つかいかた) -->
@@ -1702,6 +1716,7 @@ function donomanaRecordFormatTracingLevel(level) {
 <!-- 配布元: https://github.com/cozmo/jsQR -->
 <!-- ライセンス全文: assets/js/vendor/jsqr/LICENSE.txt -->
 <script src="assets/js/vendor/jsqr/jsQR.js"></script>
+<script src="assets/js/cashless-record-detail.js"></script>
 <script>
 (function () {
   'use strict';
@@ -2065,7 +2080,7 @@ function donomanaRecordFormatTracingLevel(level) {
   var SCREENS = {};
   Array.prototype.forEach.call(document.querySelectorAll('.screen'), function (s) { SCREENS[s.getAttribute('data-screen')] = s; });
   var current = 'home', acceptAt = 0;
-  var settingsOpen = false, helpOpen = false;
+  var settingsOpen = false, helpOpen = false, recordOpen = false;
   function accept(el) {
     if (now() < acceptAt) return false;
     if (el && el.closest && el.closest('.screen') && el.closest('.screen').getAttribute('data-screen') !== current) return false;
@@ -3163,8 +3178,9 @@ function donomanaRecordFormatTracingLevel(level) {
   /* =====================================================================
      settings sheet / help sheet (non-modal panels)
   ===================================================================== */
+  var recordSheet = $('recordSheet');
   var settingsSheet = $('settingsSheet'), helpSheet = $('helpSheet'), helpBtn = $('donomanaHelpBtn'), settingsBtn = $('cashlessSettingsBtn');
-  function setStageInert() { if (settingsOpen || helpOpen) stageEl.setAttribute('inert', ''); else stageEl.removeAttribute('inert'); }
+  function setStageInert() { if (settingsOpen || helpOpen || recordOpen) stageEl.setAttribute('inert', ''); else stageEl.removeAttribute('inert'); }
   function syncSettingsUI() {
     function press(attr, val) { Array.prototype.forEach.call(settingsSheet.querySelectorAll('[' + attr + ']'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute(attr) === String(val))); }); }
     press('data-devices', settings.devices);
@@ -3284,6 +3300,7 @@ function donomanaRecordFormatTracingLevel(level) {
 
   function openSettings() {
     helpOpen = false; helpSheet.hidden = true; helpBtn.setAttribute('aria-expanded', 'false');
+    recordOpen = false; recordSheet.hidden = true;
     camPause();
     settingsOpen = true; settingsSheet.hidden = false; settingsBtn.setAttribute('aria-expanded', 'true');
     hideResetConfirm(); hideRecordConfirm();
@@ -3300,6 +3317,7 @@ function donomanaRecordFormatTracingLevel(level) {
   }
   function openHelp() {
     if (settingsOpen) closeSettings(true);
+    recordOpen = false; recordSheet.hidden = true;
     camPause();
     helpOpen = true; helpSheet.hidden = false; helpBtn.setAttribute('aria-expanded', 'true');
     setStageInert(); resetDwellState(); if (scanMode) refreshSwitchScanItems();
@@ -3310,6 +3328,57 @@ function donomanaRecordFormatTracingLevel(level) {
     setStageInert(); acceptAt = now() + 400; if (scanMode) refreshSwitchScanItems();
     try { helpBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
+  /* この教材の きろく: 設定の中から開く(体験中の画面には入口を出さない)。表示・CSVの文言は learning-records と同じ
+     assets/js/cashless-record-detail.js を使う。送金相手の名前・いれた ばんごうは きろくに ないので出ない。 */
+  function renderRecordSheet() {
+    var list = $('recordList'), csvBtn = $('recordCsvBtn'), D = window.donomanaCashlessRecordDetail;
+    list.textContent = '';
+    var log = [];
+    try { log = donomanaRecordReadLog(RECORD_KEY); } catch (e) { log = []; }
+    if (!Array.isArray(log)) log = [];
+    csvBtn.disabled = (log.length === 0 || !D);
+    if (!log.length || !D) { var none = document.createElement('p'); none.className = 'note'; none.textContent = 'まだ きろくが ありません'; list.appendChild(none); return; }
+    for (var i = log.length - 1; i >= 0; i--) {
+      var e = log[i];
+      if (!e || typeof e !== 'object') continue;
+      var card = document.createElement('div'); card.className = 'rec-card'; card.style.cssText = 'border-bottom:1px solid #ddd;padding:10px 0;';
+      var when = '';
+      try { when = donomanaRecordFormatDateTime(e.timestamp); } catch (x) { when = ''; }
+      var head = document.createElement('div'); head.style.fontWeight = '700'; head.textContent = (when ? when + '　' : '') + D.summaryText(e);
+      card.appendChild(head);
+      var h = document.createElement('div'); h.textContent = D.SECTION_TITLE; h.style.cssText = 'font-weight:700;margin-top:4px;color:#00695F;'; card.appendChild(h);
+      D.getProcessRows(e).forEach(function (r) {
+        var row = document.createElement('div'); row.className = 'process-row'; row.style.cssText = 'line-height:1.8;padding:2px 0;'; row.textContent = r.label + ' ' + r.value; card.appendChild(row);
+      });
+      list.appendChild(card);
+    }
+  }
+  function openRecordSheet() {
+    if (settingsOpen) closeSettings(true);
+    helpOpen = false; helpSheet.hidden = true; helpBtn.setAttribute('aria-expanded', 'false');
+    camPause();
+    renderRecordSheet();
+    recordOpen = true; recordSheet.hidden = false;
+    setStageInert(); resetDwellState(); if (scanMode) refreshSwitchScanItems();
+    try { recordSheet.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+  function closeRecordSheet() {
+    recordOpen = false; recordSheet.hidden = true;
+    openSettings();
+    try { $('recordViewBtn').focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+  $('recordViewBtn').addEventListener('click', openRecordSheet);
+  $('recordClose').addEventListener('click', closeRecordSheet);
+  $('recordCsvBtn').addEventListener('click', function () {
+    try {
+      var D = window.donomanaCashlessRecordDetail;
+      var text = donomanaRecordBuildCsv(D.buildDetailCsvRows(donomanaRecordReadLog(RECORD_KEY)));
+      var blob = new Blob([text], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+      var d = new Date(), pad = function (n) { return String(n).padStart(2, '0'); };
+      a.href = url; a.download = 'cashless-kiroku-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    } catch (e) { /* CSVが作れなくても体験は止めない */ }
+  });
   $('settingsClose').addEventListener('click', function () { closeSettings(false); });
   $('helpClose').addEventListener('click', closeHelp);
   helpBtn.addEventListener('click', function () { if (helpOpen) closeHelp(); else openHelp(); });
@@ -3317,6 +3386,7 @@ function donomanaRecordFormatTracingLevel(level) {
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     if (settingsOpen) closeSettings(false);
+    else if (recordOpen) closeRecordSheet();
     else if (helpOpen) closeHelp();
   });
 
@@ -3333,6 +3403,7 @@ function donomanaRecordFormatTracingLevel(level) {
     return el.getClientRects().length > 0;
   }
   function screenTargets() {
+    if (recordOpen) return Array.prototype.slice.call(recordSheet.querySelectorAll('button'));
     if (settingsOpen) return Array.prototype.slice.call(settingsSheet.querySelectorAll('button'));
     if (helpOpen) return [$('helpClose')];
     var scr = SCREENS[current];

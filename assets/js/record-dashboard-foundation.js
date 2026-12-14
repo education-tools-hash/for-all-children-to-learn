@@ -1171,14 +1171,9 @@
         hasMedia: false
       };
     },
-    // Level 2: Detail Parity(Phase LEARNING-RECORD-DETAIL-PARITY-SIMPLE-
-    // BATCH-1)。Root Investigationで確認した結果、detail以外に金額・回答・
-    // 正解を個別保持するfieldがそもそも存在しない(okane-app.html:1796-1799、
-    // App-local自身の「かつどうログ」CSVも日付/時刻/しゅるい/ないようの
-    // 4列のみ)。detail文字列から推測・逆算しないため(§5.4 No Invented
-    // Semantics)、getDetails()は意図的に空配列を返す(既にsummary/activity
-    // としてLevel 1で表示済みのため、Detail欄への追加行は不要)。実体は
-    // assets/js/okane-record-detail.js。
+    // Level 2: 旧記録(文章 detail のみ)は、detail文字列から推測・逆算しない(§5.4 No Invented
+    // Semantics)ため空配列。Phase E 以降の新しい記録だけ、構造化項目 entry.data から問題ごとの
+    // 過程の行を返す。実体は assets/js/okane-record-detail.js。
     getDetails: function (e) {
       return (typeof donomanaOkaneRecordDetail !== 'undefined') ? donomanaOkaneRecordDetail.getDetailRows(e) : [];
     },
@@ -1717,6 +1712,23 @@
     structure: 'flat',
     privacyLevel: 'low',
     includeInDefaultTimeline: true,
+    // Phase E 過程記録: 実体は assets/js/cashless-record-detail.js(教材内の「この教材の きろく」と同一関数)。
+    // 保存済みの固定項目と回数だけから過程の行を作る(入力した番号・送金相手の名前は記録にないので出ない)。
+    getDetails: function (e) {
+      return (typeof donomanaCashlessRecordDetail !== 'undefined') ? donomanaCashlessRecordDetail.getDetailRows(e) : [];
+    },
+    getCsvActions: function () {
+      if (typeof donomanaCashlessRecordDetail === 'undefined') return [];
+      var D = donomanaCashlessRecordDetail;
+      return [
+        {
+          id: 'detail',
+          label: '📄 キャッシュレスのきろくをCSVで保存',
+          filenamePrefix: 'cashless-gakushu-kiroku',
+          buildRows: function (rawRecords) { return D.buildDetailCsvRows(rawRecords); }
+        }
+      ];
+    },
     normalize: function (e) {
       var p = (e && e.payload && typeof e.payload === 'object') ? e.payload : {};
       var activity = (e && typeof e.activity === 'string' && e.activity) ? e.activity : 'unknown';
