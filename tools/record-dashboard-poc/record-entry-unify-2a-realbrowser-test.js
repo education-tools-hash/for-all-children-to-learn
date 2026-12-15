@@ -151,6 +151,8 @@ const listText = page => page.locator('#donomanaProcessRecordList').innerText();
       const bt = await listText(b.page);
       const bcsv = await dl(b.page, '#donomanaProcessRecordCsv');
       if (app.f === 'mogura-tataki.html') check('従来(BASELINE)の記録一覧が、新しい一覧(統計の下)に同じ並びで含まれる', txt.includes(bt.trim()) || txt.replace(/\s+/g, '').includes(bt.replace(/\s+/g, '')));
+      // さかなつり: 要約の文だけ「〜の さかなが つれました」→「〜が つれました」に直した(文言直し)。それ以外は従来と同一。
+      else if (app.f === 'sakana-tsuri.html') check('記録一覧の中身が従来(BASELINE)と同一(要約の「の さかなが」の重複直しだけ除く)', bt.split('の さかなが つれました').join('が つれました') === txt);
       else check('記録一覧の中身が従来(BASELINE)と同一', bt === txt);
       if (app.f === 'dotchiga-ii-app.html') check('どっちがいい？: 共有ビューアのCSVは従来のまま(BASELINEと同一)', bcsv === csvNew);
       else check('教材別CSVが従来(BASELINE)とバイト同一', bcsv === csvNew);

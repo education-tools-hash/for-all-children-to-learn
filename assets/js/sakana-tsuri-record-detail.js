@@ -50,12 +50,21 @@
   function reelSpeedLabel(s) { return (typeof s === 'string' && REEL_SPEED_LABELS[s]) ? REEL_SPEED_LABELS[s] : ''; }
   function timingSpeedLabel(s) { return (typeof s === 'string' && TIMING_SPEED_LABELS[s]) ? TIMING_SPEED_LABELS[s] : ''; }
 
+  // 釣れた魚を言い表す名詞句(大きさ + 魚の名前)。魚の名前(「オレンジの魚」など)は、それだけで
+  // 「〜の魚」という名詞なので、あとに「の さかな」を足さない(「魚の さかな」の重複を作らない)。
+  // 名前が「魚」「さかな」で終わっても、「あじ」「たい」のような種類名でも、同じ形「(大きさ) (名前)」になる。
+  // 名前が無いとき(古い記録など)だけ、総称の「さかな」を名前の位置に置く。大きさだけ残っても
+  // 「ちいさいが つれました」のような文にならない。保存された値は読むだけで、書き換えない。
+  function catchNoun(p) {
+    var size = fishSizeLabel(p && p.caughtSize), name = fishTypeLabel(p && p.caughtColor);
+    return ((size ? size + ' ' : '') + (name || 'さかな'));
+  }
+
   // sakana-tsuri.html:landFish()のcatch message組み立てと同じ考え方（大きさ+種類）。
   // payload: donomanaRecordCreate()のpayload(=record.payload)。
   function summaryText(payload) {
     if (!payload || typeof payload !== 'object') return 'さかなつりに取り組みました';
-    var desc = (fishSizeLabel(payload.caughtSize) + ' ' + fishTypeLabel(payload.caughtColor)).trim();
-    return desc ? (desc + 'の さかなが つれました') : 'さかなが つれました';
+    return catchNoun(payload) + 'が つれました';
   }
 
   function formatDuration(ms) {
@@ -113,8 +122,7 @@
   }
   function trialProcessRow(e, n) {
     var p = e.payload || {};
-    var desc = (fishSizeLabel(p.caughtSize) + ' ' + fishTypeLabel(p.caughtColor)).trim() || 'さかな';
-    var v = desc + 'を つった';
+    var v = catchNoun(p) + 'を つった';
     if (typeof p.durationMs === 'number' && isFinite(p.durationMs) && p.durationMs >= 0) v += '（' + Math.round(p.durationMs / 1000) + 'びょう）';
     var tn = (typeof p.trialNumber === 'number' && isFinite(p.trialNumber)) ? p.trialNumber : n;
     return { label: tn + 'かいめ', value: v };
