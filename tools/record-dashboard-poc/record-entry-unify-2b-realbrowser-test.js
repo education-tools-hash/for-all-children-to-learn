@@ -120,6 +120,10 @@ const norm = t => t.split('\n').filter(l => !l.startsWith('しゅつりょくに
       return null;
     });
     check('スイッチ走査の候補に「この教材の きろく」が入っている(buildScanItems)', scanHas === true || scanHas === null, scanHas);
+    // つかいかた(ヘルプ)の案内文: 旧い入口の名前・置き場所が残っていない(非表示のヘルプ・モーダルの文も含めて検索する)
+    const help = await page.evaluate(() => document.body.textContent.replace(/\s+/g, ' '));
+    check('つかいかたの文に旧い入口名(「きろくをみる」「みぎうえの 📊きろく ボタン」「ホーム画面の…きろく」)が残っていない', !/きろくをみる|みぎうえの 📊きろく|ホーム画面の「[^」]*き?ろく/.test(help), (help.match(/.{0,20}(きろくをみる|みぎうえの 📊きろく).{0,20}/) || [])[0]);
+    if (app.f !== 'shiritori2.html') check('つかいかたの文が、新しい入口(設定の中の「この教材の きろく」)を案内している', /(設定の中の「📋 この教材の きろく」|せっていの なかの 📋この教材の きろく)/.test(help));
     check('ページエラーなし', errs.length === 0, errs);
     await ctx.close();
 
