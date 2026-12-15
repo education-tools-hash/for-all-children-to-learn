@@ -302,6 +302,7 @@
      record-modalは既存.modal-overlay/.modal/.modal-title/.modal-actionsを
      そのまま使い、openModal/closeModal/setModalInertも新規実装しない。 */
   .record-open-btn{width:100%;min-height:44px;padding:12px;background:var(--surface);color:var(--primary);border:2.5px solid var(--primary);border-radius:16px;font-family:var(--font-family);font-size:calc(var(--font-size-base)*.95);font-weight:800;cursor:pointer;}
+  #record-modal{z-index:1100;} /* 設定(z1000)の上に開く(記録入口の統一 束2b) */
   .record-history{max-height:40vh;overflow-y:auto;margin:6px 0;}
   .record-history-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:10px 4px;border-bottom:1px solid var(--border);}
   .record-history-row:last-child{border-bottom:none;}
@@ -853,7 +854,6 @@
           <button class="btn success cart-btn" id="payment-btn"    disabled>💰 お会計</button>
           <button class="btn danger  cart-btn" id="clear-cart-btn" disabled>🗑️ カートをリセット</button>
         </div>
-        <button class="record-open-btn" id="record-open-btn" style="margin-top:10px" aria-haspopup="dialog" aria-controls="record-modal" aria-expanded="false">📊 きろくをみる</button>
       </div>
     </div>
   </aside>
@@ -1030,6 +1030,11 @@
         <div><div class="setting-label">読み取りごとに確認ボタンを使う</div><div class="setting-desc">1つ読み取るたびに「次の商品をよみとる」ボタンを押すまで、次の読み取りを行わない</div></div>
         <label class="toggle"><input type="checkbox" id="confirm-step-toggle"><span class="toggle-slider"></span></label>
       </div>
+    </div>
+    <!-- 記録入口の統一(束2b): 記録の入口は設定の中。「全データをリセット」(記録だけの削除ではない)とは別の見出しにし、リセットは最後のまま -->
+    <div class="settings-section" id="recordEntrySection">
+      <div class="settings-section-title">📋 きろく</div>
+      <button type="button" id="recordViewBtn" class="scannable" tabindex="0" aria-haspopup="dialog" aria-controls="record-modal" aria-expanded="false" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;">📋 この教材の きろく</button>
     </div>
     <div class="settings-section">
       <div class="settings-section-title">🗑️ データ管理</div>
@@ -1818,10 +1823,10 @@ function exportRegisterRecordsCSV() {
   URL.revokeObjectURL(url);
 }
 
-document.getElementById('record-open-btn').addEventListener('click', () => {
+document.getElementById('recordViewBtn').addEventListener('click', () => {
   renderRegisterRecords();
   openModal('record-modal');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'true');
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'true');
 });
 // Phase T7-I'': record-modalを閉じる経路(×ボタンクリック／Escape)を1つの
 // canonical関数へ集約。closeModal()自体はactive要素をblurするだけでfocus
@@ -1831,8 +1836,8 @@ document.getElementById('record-open-btn').addEventListener('click', () => {
 // focus設計には触れない(record-modalのみのスコープ)。
 function closeRecordModal() {
   closeModal('record-modal');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'false');
-  document.getElementById('record-open-btn').focus();
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'false');
+  document.getElementById('recordViewBtn').focus();
 }
 document.getElementById('record-modal-close-btn').addEventListener('click', closeRecordModal);
 document.getElementById('record-csv-btn').addEventListener('click', exportRegisterRecordsCSV);
@@ -1845,6 +1850,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const m = document.getElementById('record-modal');
   if (!m.classList.contains('active')) return;
+  e.stopPropagation(); // 設定を開いたまま記録だけを閉じる(汎用Escapeが全モーダルを閉じるのを止める)
   closeRecordModal();
 }, true);
 // register-appの既存openModal/closeModalは背景を丸ごとinert化しないため、

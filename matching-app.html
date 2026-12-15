@@ -1112,9 +1112,6 @@ body.high-contrast .vs-score-row.rank1{background:#332200;}
       </button>
     </div>
     <button id="start-btn" disabled>▶ ゲームをはじめる</button>
-
-    <div class="sec-ttl" style="margin-top:16px">📊 きろく</div>
-    <button class="record-open-btn" id="record-open-btn" aria-haspopup="dialog" aria-controls="record-ov" aria-expanded="false">📚 きろくをみる</button>
   </div>
 
   <!-- ゲーム -->
@@ -1373,6 +1370,8 @@ body.high-contrast .vs-score-row.rank1{background:#332200;}
       <div class="set-lbl"><div class="set-nm">🔊 おと・よみあげ</div><div class="set-ds">効果音と音声読み上げ</div></div>
       <label class="tog"><input type="checkbox" id="t-sound" checked><span class="tog-sl"></span></label>
     </div>
+    <!-- 記録入口の統一(束2b): 記録の入口は設定の最後の項目に1つだけ置く -->
+    <button type="button" id="recordViewBtn" tabindex="0" aria-haspopup="dialog" aria-controls="record-ov" aria-expanded="false" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;margin:8px 0 12px;">📋 この教材の きろく</button>
     <button class="close-btn" id="btn-close-settings">とじる</button>
   </div>
 </div>
@@ -2291,17 +2290,17 @@ function exportMatchRecordsCSV(){
 function openRecordOv(){
   renderMatchRecords();
   $('record-ov').classList.add('show');
-  $('record-open-btn').setAttribute('aria-expanded','true');
+  $('recordViewBtn').setAttribute('aria-expanded','true');
   setModalBackgroundInert(true);resetModalScan();
   $('record-title').focus();
 }
 function closeRecordOv(){
   $('record-ov').classList.remove('show');
-  $('record-open-btn').setAttribute('aria-expanded','false');
+  $('recordViewBtn').setAttribute('aria-expanded','false');
   setModalBackgroundInert(false);resetModalScan();
-  $('record-open-btn').focus();
+  $('recordViewBtn').focus();
 }
-$('record-open-btn').addEventListener('click',openRecordOv);
+$('recordViewBtn').addEventListener('click',openRecordOv);
 $('btn-close-record').addEventListener('click',closeRecordOv);
 $('record-csv-btn').addEventListener('click',exportMatchRecordsCSV);
 $('record-clear-btn').addEventListener('click',clearMatchRecords);
@@ -2345,7 +2344,7 @@ function buildScanItems(){
     if(close&&scanCandOk(close))items.push(close);
     return items;
   }
-  const activeModal=['how-ov','settings-ov','edit-ov','record-ov','vs-result-ov','clear-ov'].map(id=>$(id)).find(m=>m.classList.contains('show'));
+  const activeModal=['how-ov','record-ov','settings-ov','edit-ov','vs-result-ov','clear-ov'].map(id=>$(id)).find(m=>m.classList.contains('show'));
   if(activeModal){
     return Array.from(activeModal.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])'))
       .filter(scanCandOk);
@@ -2739,6 +2738,8 @@ document.addEventListener('keydown',e=>{
   scanAct();
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const a11yPanel=document.getElementById('donomanaA11yPanel');if(a11yPanel&&a11yPanel.style.display==='block')return;
+  // 記録は設定の上に開く(束2b): 記録が開いている間は記録だけを閉じ、設定は開いたままにする
+  if($('record-ov').classList.contains('show')){closeRecordOv();return;}
   // Phase T6.5-B7: Help's focus-return was added here first (Donomana Help /
   // Usage Guide Standard v1.0 §18). Phase AUDIT-35-FIX-1C extends the same
   // per-modal "was it open?" pattern to settings-ov/edit-ov so all 4 modals
@@ -2766,7 +2767,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const a11yPanel=doc
   const clearOrVsResultWasOpen=$('clear-ov').classList.contains('show')||$('vs-result-ov').classList.contains('show');
   $('settings-ov').classList.remove('show');$('edit-ov').classList.remove('show');$('clear-ov').classList.remove('show');$('how-ov').classList.remove('show');$('vs-result-ov').classList.remove('show');$('record-ov').classList.remove('show');setModalBackgroundInert(false);resetModalScan();
   if(howWasOpen){document.getElementById('donomanaHelpBtn').setAttribute('aria-expanded','false');document.getElementById('donomanaHelpBtn').focus();}
-  if(recordWasOpen){$('record-open-btn').setAttribute('aria-expanded','false');$('record-open-btn').focus();}
+  if(recordWasOpen){$('recordViewBtn').setAttribute('aria-expanded','false');$('recordViewBtn').focus();}
   if(settingsWasOpen){donomanaReturnFocus(document.getElementById('donomanaA11yBtn'));}
   if(editWasOpen){donomanaReturnFocus(editOpener);editOpener=null;}
   if(clearOrVsResultWasOpen){donomanaReturnFocus($('btn-back'));}
@@ -2806,7 +2807,7 @@ function setModalBackgroundInert(isInert){
 document.addEventListener('keydown',e=>{
   if(e.key!=='Tab')return;
   if(scanMode)return;
-  const modal=['how-ov','settings-ov','edit-ov','record-ov','vs-result-ov','clear-ov'].map(id=>$(id)).find(m=>m.classList.contains('show'));
+  const modal=['how-ov','record-ov','settings-ov','edit-ov','vs-result-ov','clear-ov'].map(id=>$(id)).find(m=>m.classList.contains('show'));
   if(!modal)return;
   const focusables=Array.from(modal.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])'))
     .filter(el=>el.offsetParent!==null && !el.disabled);

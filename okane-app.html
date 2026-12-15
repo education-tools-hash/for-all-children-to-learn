@@ -1183,6 +1183,11 @@
       </div>
     </div>
 
+    <!-- 記録入口の統一(束2b): 記録の入口は設定の最後の項目に1つだけ置く -->
+    <div id="recordEntryRow" style="margin:12px 0;">
+      <button type="button" id="recordViewBtn" tabindex="0" aria-haspopup="dialog" aria-controls="recordsModalOverlay" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;" onclick="openRecordsModal()">📋 この教材の きろく</button>
+    </div>
+
     <button class="app-modal-close" onclick="closeSettingsModal()">✅ とじる</button>
   </div>
 </div>
@@ -1215,7 +1220,6 @@
   <h1>💰 おかねのおべんきょう 💰</h1>
   <div class="header-tools">
     <button class="tool-btn" onclick="openHelpModal()">❔ つかいかた</button>
-    <button class="tool-btn" id="records-open-btn" onclick="openRecordsModal()">📊 きろく</button>
     <button class="tool-btn" onclick="openSettingsModal()">⚙️ せってい</button>
   </div>
 </header>
@@ -2012,13 +2016,13 @@ function resetRecords() {
 }
 
 // ---- きろくモーダル ----
-// Phase POST-AUDIT-35-HARDEN-1: 起点(#records-open-btn、常設・単一の固定ボタン)をopen時に
+// Phase POST-AUDIT-35-HARDEN-1: 起点(#recordViewBtn、設定の中の単一の入口)をopen時に
 // 変数へ保持し、close時にDOM上へ存在しfocus可能な場合のみ復帰させる(register-appのrecord-modal/
 // record-open-btnと同型。同じregister-appのpmOpenerEl(product-modal側、BODY退行の既知未解決問題)
 // は参照実装にしない)。
 let recordsModalOpener = null;
 function openRecordsModal() {
-  recordsModalOpener = document.getElementById('records-open-btn');
+  recordsModalOpener = document.getElementById('recordViewBtn');
   renderRecords();
   document.getElementById('recordsModalOverlay').classList.add('active');
   setModalBackgroundInert(true);
@@ -2089,7 +2093,7 @@ function exportRecordsCSV() {
 // okane-appの既存関数名はstartSwitchScan/stopSwitchScan/clearScanHighlightが既にPilot命名と
 // 一致していたため、そのまま維持する。collectScanEls→buildScanItems、switchKeyHandler内の
 // 決定ロジック→activateCurrentScanItemへ、それぞれ責務を分離する。
-const SCAN_SELECTOR = '.nav-btn, .tool-btn, .diff-btn, .money-card, .speak-btn, .shop-item, .add-item-card, .item-delete-btn, .match-item, .pay-coin-btn, .cart-remove-btn, .cart-clear-btn, .pay-confirm-btn, .pay-clear-btn, .otsuuri-close-btn, .custom-modal-btns button, .app-modal-close, .toggle-switch, .size-btn, .speed-btn, .color-dot, .records-reset-btn, .csv-export-btn, .mondai-choice-btn, .mondai-speak-btn, .mondai-hint-btn, .mondai-next-btn, .mondai-retry-btn, .scannable';
+const SCAN_SELECTOR = '#recordViewBtn, .nav-btn, .tool-btn, .diff-btn, .money-card, .speak-btn, .shop-item, .add-item-card, .item-delete-btn, .match-item, .pay-coin-btn, .cart-remove-btn, .cart-clear-btn, .pay-confirm-btn, .pay-clear-btn, .otsuuri-close-btn, .custom-modal-btns button, .app-modal-close, .toggle-switch, .size-btn, .speed-btn, .color-dot, .records-reset-btn, .csv-export-btn, .mondai-choice-btn, .mondai-speak-btn, .mondai-hint-btn, .mondai-next-btn, .mondai-retry-btn, .scannable';
 let scanTimer = null, scanIndex = -1, scanEls = [];
 
 // buildScanItems(): 候補取得（Strategy C、SCAN_SELECTORの巨大明示列挙）。ロジックは変更しない。
@@ -2493,7 +2497,8 @@ function closeCustomModal() {
 }
 // help/settings/records/custom共通：表示中の対象モーダルを1件だけ返す
 function activeOkaneModal(){
-  return ['helpModalOverlay','settingsModalOverlay','recordsModalOverlay','customModalOverlay'].map(function(id){return document.getElementById(id);}).find(function(m){return m.classList.contains('active');});
+  // 記録は設定の上に開くため、設定より先に拾う(束2b)
+  return ['helpModalOverlay','recordsModalOverlay','settingsModalOverlay','customModalOverlay'].map(function(id){return document.getElementById(id);}).find(function(m){return m.classList.contains('active');});
 }
 // help/settings/records/custom共通：背景（header/main）のinert切り替え。
 // Phase POST-AUDIT-35-HARDEN-1: donomana-modal-accessibility-spec-v1_0.md(v1.1)のM要件、

@@ -132,10 +132,13 @@ def test_existing_four_regression(page):
     record("settings-ov candidates unchanged (modal-only)", len(cands) > 0, str(cands))
     page.evaluate("document.getElementById('btn-close-settings').click()")
 
-    page.evaluate("document.getElementById('record-open-btn').click()")
+    # RECORD-ENTRY-UNIFY-2B: 記録入口は設定の中へ移動(入口変更に伴う手順の更新)。
+    page.evaluate("document.getElementById('btn-settings').click()")
+    page.evaluate("document.getElementById('recordViewBtn').click()")
     cands = scan_candidate_ids(page)
     record("record-ov candidates unchanged (modal-only)", len(cands) > 0, str(cands))
     page.evaluate("document.getElementById('btn-close-record').click()")
+    page.evaluate("document.getElementById('btn-close-settings').click()")
 
     page.evaluate("document.getElementById('btn-add-set').click()")
     cands = scan_candidate_ids(page)

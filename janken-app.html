@@ -1548,8 +1548,6 @@
     </button>
   </div>
 
-  <button class="record-open-btn" id="record-open-btn" aria-haspopup="dialog" aria-controls="record-modal-backdrop" aria-expanded="false">📊 きろくをみる</button>
-
   <button class="btn-settings" onclick="showScreen('settings')" aria-label="せってい">
     ⚙️ せってい
   </button>
@@ -1734,6 +1732,13 @@
         <span class="step-val" id="scan-interval-label">2.0秒</span>
         <button class="btn-step" onclick="changeScanInterval(+0.5)" aria-label="おそく">＋</button>
       </div>
+    </div>
+
+    <div class="settings-divider"></div>
+
+    <!-- 記録入口の統一(束2b): 記録の入口は設定の最後の項目に1つだけ置く -->
+    <div class="settings-row" id="recordEntryRow" style="display:block;">
+      <button type="button" id="recordViewBtn" tabindex="0" aria-haspopup="dialog" aria-controls="record-modal-backdrop" aria-expanded="false" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;">📋 この教材の きろく</button>
     </div>
 
   </div>
@@ -2527,7 +2532,7 @@ function openJankenRecordModal() {
   m.classList.add('open');
   m.removeAttribute('inert');
   m.setAttribute('aria-hidden', 'false');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'true');
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'true');
   document.getElementById('record-modal-title').focus();
 }
 function closeJankenRecordModal() {
@@ -2535,10 +2540,10 @@ function closeJankenRecordModal() {
   m.classList.remove('open');
   m.setAttribute('inert', '');
   m.setAttribute('aria-hidden', 'true');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'false');
-  document.getElementById('record-open-btn').focus();
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'false');
+  document.getElementById('recordViewBtn').focus();
 }
-document.getElementById('record-open-btn').addEventListener('click', openJankenRecordModal);
+document.getElementById('recordViewBtn').addEventListener('click', openJankenRecordModal);
 document.getElementById('record-modal-close-btn').addEventListener('click', closeJankenRecordModal);
 document.getElementById('record-csv-btn').addEventListener('click', exportJankenRecordsCSV);
 document.getElementById('record-clear-btn').addEventListener('click', clearJankenRecords);
@@ -2815,6 +2820,9 @@ function changeScanInterval(delta) {
 // Help button自体は標準どおりスキャン対象に含める必要があるため候補へ追加する
 // （Home/Lock/Fs/A11yを含む既存の走査範囲自体は変更しない）。
 function buildScanItems() {
+  // 記録を開いている間は、記録の中の操作だけを対象にする
+  const recM = document.getElementById('record-modal-backdrop');
+  if (recM && recM.classList.contains('open')) return Array.from(recM.querySelectorAll('button:not([disabled])'));
   const overlay = document.getElementById('howto-overlay');
   if (overlay && overlay.classList.contains('open')) {
     return Array.from(overlay.querySelectorAll('button:not([disabled])'));

@@ -4,6 +4,14 @@
 // 合成データだけを使う。自動の headless Chromium であり、iPad Safari などの実機確認ではない。
 // Usage: node tools/record-dashboard-poc/process-record-phase-e-realbrowser-test.js
 'use strict';
+
+// RECORD-ENTRY-UNIFY-2B: 開始画面・ヘッダー・お会計パネルの記録入口は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click(); await page.waitForTimeout(300);
+}
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -70,7 +78,7 @@ const MARK_ITEM = 'ひみつSENTINEL商品', MARK_FRIEND = 'ひみつ99', MARK_C
   check('★オリジナル商品の名前は保存(ログ全体)に出ない', !JSON.stringify(log).includes('SENTINEL') && !JSON.stringify(log).includes('ひみつ'));
   const expRows = log.map(e => OK.getDetailRows(e));
   // 教材内
-  await op.evaluate(() => openRecordsModal());
+  await openRecordViaSettings(op);
   const inApp = await op.evaluate(() => [...document.querySelectorAll('#activityLogBox .activity-log-row')].map(r => r.textContent.replace(/\s+/g, ' ').trim()));
   check('教材内: 新しい記録に過程の行(共通と同じ文言)・旧記録は文章のみ(過程の行なし)', inApp.length === 5 && expRows.slice(1).every((rows, i) => inApp[3 - i].includes(rows[0].label + '：' + rows[0].value)) && !/もんだい：|マッチング：|おかいもの：/.test(inApp[4]), inApp);
   check('教材内: 文章(detail)の表示は従来どおり', inApp[4].includes('「100えん」の えを ¥50 と まちがえた'), inApp[4]);

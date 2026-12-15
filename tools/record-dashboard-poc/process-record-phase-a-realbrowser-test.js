@@ -14,6 +14,14 @@
 //
 // Usage: node tools/record-dashboard-poc/process-record-phase-a-realbrowser-test.js
 'use strict';
+
+// RECORD-ENTRY-UNIFY-2B: 開始画面・ヘッダー・お会計パネルの記録入口は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click(); await page.waitForTimeout(300);
+}
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -244,7 +252,7 @@ const LEGACY_REG = { timestamp: TWO_DAYS_AGO_ISO, appId: 'register-app', activit
 
   section('B2. マッチング: 教材内きろく表示 / CSV');
   await mp.evaluate(() => { document.getElementById('clear-ov').classList.remove('show'); setModalBackgroundInert(false); resetModalScan(); backToSel(); });
-  await mp.locator('#record-open-btn').click();
+  await openRecordViaSettings(mp);
   const mRows = await mp.evaluate(() => [...document.querySelectorAll('#record-history .record-history-row')].map(r => ({ proc: !!r.querySelector('.record-process'), title: r.querySelector('.record-process-title') ? r.querySelector('.record-process-title').textContent : '', items: [...r.querySelectorAll('.record-process-row')].map(x => x.textContent), html: r.innerHTML })));
   check('2 rows: newest shows process, legacy shows none', mRows.length === 2 && mRows[0].proc && !mRows[1].proc, mRows.map(r => r.proc));
   check('見出し「もんだいごとの かてい」+ 行 == shared module', mRows[0].title === 'もんだいごとの かてい' && eq(mRows[0].items, MA.getProcessRows(mrec).map(r => r.label + ' ' + r.value)), mRows[0]);
@@ -380,7 +388,7 @@ const LEGACY_REG = { timestamp: TWO_DAYS_AGO_ISO, appId: 'register-app', activit
   check('cap: one record stays small (< 8KB)', JSON.stringify(rlog[3]).length < 8192, JSON.stringify(rlog[3]).length);
 
   section('C2. レジ: 教材内きろく表示 / CSV');
-  await rp.locator('#record-open-btn').click();
+  await openRecordViaSettings(rp);
   const rRows = await rp.evaluate(() => [...document.querySelectorAll('#record-history .record-history-row')].map(r => ({ proc: !!r.querySelector('.record-process'), title: r.querySelector('.record-process-title') ? r.querySelector('.record-process-title').textContent : '', items: [...r.querySelectorAll('.record-process-row')].map(x => x.textContent), html: r.innerHTML })));
   check('4 rows; 3 new rows show process, legacy shows none', rRows.length === 4 && rRows.slice(0, 3).every(r => r.proc) && !rRows[3].proc, rRows.map(r => r.proc));
   check('見出し「かいけいの かてい」+ 1行 == shared module (checkout 1)', rRows[2].title === 'かいけいの かてい' && eq(rRows[2].items, RE.getProcessRows(r1).map(r => r.value)), rRows[2]);

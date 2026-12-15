@@ -1019,6 +1019,12 @@
       </div>
     </div>
 
+    <!-- 記録入口の統一(束2b): 記録の入口は設定の最後の項目に1つだけ置く -->
+    <div class="settings-row" id="recordEntryRow" style="display:block;">
+      <button type="button" id="recordViewBtn" tabindex="0" aria-haspopup="dialog" aria-controls="record-modal-backdrop" aria-expanded="false" style="display:block;width:100%;min-height:44px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;">📋 この教材の きろく</button>
+      <p class="record-note">あそび終わるたびに、この端末に自動できろくされます。あとから見たり、CSVで書き出したりできます。</p>
+    </div>
+
     <button class="settings-close-btn" id="settingsCloseBtn" onclick="closeSettings()">✅ とじる</button>
 </aside>
 
@@ -1048,10 +1054,6 @@
       <button class="q-btn" onclick="startGame(10)">10もん</button>
       <button class="q-btn" onclick="startGame(20)">20もん</button>
       <button class="q-btn" onclick="startGame(30)">30もん</button>
-    </div>
-    <div>
-      <button class="record-open-btn" id="record-open-btn" aria-haspopup="dialog" aria-controls="record-modal-backdrop" aria-expanded="false">📊 きろくをみる</button>
-      <p class="record-note">あそび終わるたびに、この端末に自動できろくされます。あとから見たり、CSVで書き出したりできます。</p>
     </div>
   </div>
 
@@ -1598,6 +1600,7 @@ function closeSettings() {
 // ここでは何もしない(gaze-keyboard settingsModal等の既存正解Patternと同型)。
 document.addEventListener('keydown', function(e) {
   if (e.key !== 'Escape' || !isSettingsOpen()) return;
+  if (document.getElementById('record-modal-backdrop').classList.contains('open')) return; // 記録を開いている間は記録だけを閉じる(設定は開いたまま)
   const a11yPanel = document.getElementById('donomanaA11yPanel');
   if (a11yPanel && a11yPanel.style.display === 'block') return;
   closeSettings();
@@ -1649,6 +1652,9 @@ function updateScanSpeed() {
 // ── スイッチスキャン ──
 // buildScanItems: 候補取得（旧getScanTargetsから抽出。設定パネル分岐・ゲーム状態分岐は無変更）
 function buildScanItems() {
+  // 記録を開いている間は、記録の中の操作だけを対象にする(設定の上に開くため)
+  const recM = document.getElementById('record-modal-backdrop');
+  if (recM && recM.classList.contains('open')) return Array.from(recM.querySelectorAll('button')).filter(el => el.offsetParent !== null);
   // 設定パネル表示中は、パネル内の操作要素をスキャン対象にする
   // （Phase16.1で発見：以前はここでスキャンが完全に停止し、パネルを閉じる手段すら
   //   スイッチで到達できなかった。ゲーム側とパネル側、常にどちらかを対象にする）
@@ -2136,7 +2142,7 @@ function openShiritoriRecordModal() {
   m.classList.add('open');
   m.removeAttribute('inert');
   m.setAttribute('aria-hidden', 'false');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'true');
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'true');
   document.getElementById('record-modal-title').focus();
 }
 function closeShiritoriRecordModal() {
@@ -2144,10 +2150,10 @@ function closeShiritoriRecordModal() {
   m.classList.remove('open');
   m.setAttribute('inert', '');
   m.setAttribute('aria-hidden', 'true');
-  document.getElementById('record-open-btn').setAttribute('aria-expanded', 'false');
-  document.getElementById('record-open-btn').focus();
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'false');
+  document.getElementById('recordViewBtn').focus();
 }
-document.getElementById('record-open-btn').addEventListener('click', openShiritoriRecordModal);
+document.getElementById('recordViewBtn').addEventListener('click', openShiritoriRecordModal);
 document.getElementById('record-modal-close-btn').addEventListener('click', closeShiritoriRecordModal);
 document.getElementById('record-csv-btn').addEventListener('click', exportShiritoriRecordsCSV);
 document.getElementById('record-clear-btn').addEventListener('click', clearShiritoriRecords);

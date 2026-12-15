@@ -15,6 +15,14 @@
 //
 // Usage: node tools/record-dashboard-poc/process-record-realbrowser-test.js
 'use strict';
+
+// RECORD-ENTRY-UNIFY-2B: 開始画面・ヘッダー・お会計パネルの記録入口は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click(); await page.waitForTimeout(300);
+}
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -319,7 +327,7 @@ const LEGACY_SHIRI = { timestamp: TWO_DAYS_AGO, appId: 'shiritori2', activity: '
   section('F. しりとり: 教材内表示 / CSV / 共通詳細');
   await sp.evaluate(() => { document.getElementById('gameover').classList.remove('show'); });
   await sp.evaluate(() => { goHome(); });
-  await sp.locator('#record-open-btn').click();
+  await openRecordViaSettings(sp);
   const sRows = await sp.evaluate(() => [...document.querySelectorAll('#record-history .record-history-row')].map(r => ({ proc: !!r.querySelector('.record-process'), items: [...r.querySelectorAll('.record-process li')].map(li => li.textContent) })));
   check('3 rows; newest two show process, legacy shows none', sRows.length === 3 && sRows[0].proc && sRows[1].proc && !sRows[2].proc);
   check('App-local lines == shared module (completed)', eq(sRows[0].items, ShiritoriDetail.getProcessRows(slog[2]).map(r => r.label + '：' + r.value)));

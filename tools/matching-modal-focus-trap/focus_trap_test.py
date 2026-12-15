@@ -156,14 +156,17 @@ def test_existing_four(page):
     record("settings-ov closes via close button", not is_shown(page, 'settings-ov'))
 
     # record-ov
-    page.click('#record-open-btn')
+    # RECORD-ENTRY-UNIFY-2B: 記録入口は設定の中へ移動。設定を開き、その中の入口から開く。
+    page.evaluate("document.getElementById('btn-settings').click()")
+    page.click('#recordViewBtn')
     record("record-ov opens", is_shown(page, 'record-ov'))
     aid = active_id(page)
     record("record-ov initial focus unchanged", aid == 'record-title', f"active={aid}")
     page.click('#btn-close-record')
     record("record-ov closes via close button", not is_shown(page, 'record-ov'))
     aid = active_id(page)
-    record("record-ov focus return to trigger unchanged", aid == 'record-open-btn', f"active={aid}")
+    record("record-ov focus return to trigger unchanged", aid == 'recordViewBtn', f"active={aid}")
+    page.evaluate("document.getElementById('btn-close-settings').click()")
 
     # edit-ov: focusable set is dynamic (varies with card count), so fetch it live
     # instead of hardcoding, using the same selector the production Tab-trap uses.

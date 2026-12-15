@@ -14,6 +14,14 @@
 //
 // Usage: node tools/record-dashboard-poc/process-record-phase-b-realbrowser-test.js
 'use strict';
+
+// RECORD-ENTRY-UNIFY-2B: 開始画面・ヘッダー・お会計パネルの記録入口は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
+async function openRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click(); await page.waitForTimeout(300);
+}
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -121,7 +129,7 @@ const LEGACY_MITSU = { time: TWO_DAYS_AGO_ISO, level: 1, selectedPosition: 'み�
 
   section('A2. じゃんけん: 教材内きろく表示 / CSV');
   await jp.reload();
-  await jp.locator('#record-open-btn').click();
+  await openRecordViaSettings(jp);
   await jp.waitForSelector('#record-history .record-history-row');
   const jRows = await jp.evaluate(() => [...document.querySelectorAll('#record-history .record-history-row')].map(r => ({ proc: !!r.querySelector('.janken-process'), title: r.querySelector('.janken-process-title') ? r.querySelector('.janken-process-title').textContent : '', items: [...r.querySelectorAll('.janken-process-row')].map(x => x.textContent), html: r.innerHTML })));
   check('3行(新しい順)', jRows.length === 3, jRows.length);

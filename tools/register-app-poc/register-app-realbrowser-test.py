@@ -353,7 +353,9 @@ def group_b_shopping_flow(browser):
         check('recorded change matches the sale (450)', payload.get('change') == 450, payload)
         check('recorded items snapshot has 3 distinct product lines', len(payload.get('items', [])) == 3, payload)
 
-    page.click('#record-open-btn')
+# RECORD-ENTRY-UNIFY-2B: 記録入口は設定の中へ移動(旧: 開始画面/お会計パネルのボタン)。入口変更に伴う手順の更新。
+    page.evaluate("document.getElementById('settings-btn').click()")
+    page.click('#recordViewBtn')
     check('record-modal opens', page.is_visible('#record-modal.active'))
     history_text = page.text_content('#record-history')
     check('record history shows the recorded total', '¥550' in history_text, history_text)
@@ -645,7 +647,9 @@ def group_f_csv_injection(browser):
         page.click('.num-btn[data-num="%s"]' % d)
     page.click('#payment-confirm')
 
-    page.click('#record-open-btn')
+# RECORD-ENTRY-UNIFY-2B: 記録入口は設定の中へ移動(旧: 開始画面/お会計パネルのボタン)。入口変更に伴う手順の更新。
+    page.evaluate("document.getElementById('settings-btn').click()")
+    page.click('#recordViewBtn')
     with page.expect_download() as download_info:
         page.click('#record-csv-btn')
     download = download_info.value

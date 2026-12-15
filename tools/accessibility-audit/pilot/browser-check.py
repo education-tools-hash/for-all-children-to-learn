@@ -21,7 +21,7 @@ MODALS = {
     "matching-app": [
         ("document.getElementById('donomanaHelpBtn').click()", "closeHowOv()", "#how-ov", "how-ov"),
         ("document.getElementById('btn-settings').click()", "$('settings-ov').classList.remove('show');setModalBackgroundInert(false);", "#settings-ov", "settings-ov"),
-        ("document.getElementById('record-open-btn').click()", "closeRecordOv()", "#record-ov", "record-ov"),
+        ("openRecordOv()", "closeRecordOv()", "#record-ov", "record-ov"),
     ],
     "okane-app": [
         ("openHelpModal()", "closeHelpModal()", "#helpModalOverlay", "helpModalOverlay"),
