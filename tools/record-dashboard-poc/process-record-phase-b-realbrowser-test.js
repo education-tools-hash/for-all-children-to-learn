@@ -279,7 +279,8 @@ const LEGACY_MITSU = { time: TWO_DAYS_AGO_ISO, level: 1, selectedPosition: 'み�
 
   section('C2. みーつけた: 教材内きろく表示 / CSV');
   await mp.reload();
-  await mp.evaluate(() => renderRecords());
+  await openRecordViaSettings(mp); // RECORD-ENTRY-UNIFY-3: 入口変更に伴う手順の更新(設定 →「この教材の きろく」)
+  await mp.waitForSelector('#recordsView', { state: 'visible' });
   const mItems = await mp.evaluate(() => [...document.querySelectorAll('#recordsList .record-item')].map(it => ({ lines: [...it.children].map(c => c.textContent), html: it.innerHTML })));
   check('セッション2件(新しい順: 今回 → 旧記録)', mItems.length === 2, mItems.length);
   const newItem = mItems[0];

@@ -925,6 +925,7 @@
   </div>
 
   <div id="settingsPanel" hidden>
+    <div id="settingsView">
     <h2>詳細設定</h2>
 
     <div class="setting-row">
@@ -1006,7 +1007,11 @@
       <input type="range" id="scanSpeedRange" min="600" max="3000" step="100" value="1400">
     </div>
 
-    <h2>きろく</h2>
+    <button type="button" id="recordViewBtn" tabindex="0" aria-controls="recordsView" aria-expanded="false" style="display:block;width:100%;min-height:44px;margin-top:16px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;">📋 この教材の きろく</button>
+    </div>
+    <div id="recordsView" hidden>
+    <button type="button" id="recordBackToSettingsBtn" tabindex="0" style="display:block;min-height:44px;margin:0 0 12px;border:2px solid #00857B;border-radius:50px;padding:10px 20px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#00857B;background:#fff;">⚙️ せっていに もどる</button>
+    <h2 id="recordsViewTitle" style="margin-top:0;">📋 この教材の きろく</h2>
     <div id="recordsEmpty">まだ きろくが ありません</div>
     <div id="recordsList"></div>
     <button id="recordsShowMoreBtn" class="records-showmore-btn" tabindex="0" hidden>もっと見る</button>
@@ -1017,6 +1022,7 @@
       <p>きろくをすべて消しますか？</p>
       <button id="recordsConfirmDelete" type="button" tabindex="0">消す</button>
       <button id="recordsConfirmCancel" type="button" tabindex="0">やめる</button>
+    </div>
     </div>
 
     <button id="settingsCloseBtn" class="settings-close-btn" tabindex="0">とじる</button>
@@ -1059,7 +1065,7 @@
       </ul>
 
       <h3>記録</h3>
-      <p>右下の「⚙️ アクセシビリティ設定」の詳しい設定から、直近の学習の様子（レベル・取り組んだ問題数・正解・どこで間違えたか）を確認でき、CSVファイルとして書き出すこともできます。記録は、そのときの取り組みを振り返るためのものです。一度の結果だけから、能力や理解度を判断するものではありません。</p>
+      <p>右下の「⚙️ アクセシビリティ設定」の詳しい設定の中の「📋 この教材の きろく」から、直近の学習の様子（レベル・取り組んだ問題数・正解・どこで間違えたか）を確認でき、CSVファイルとして書き出すこともできます。記録は、そのときの取り組みを振り返るためのものです。一度の結果だけから、能力や理解度を判断するものではありません。</p>
     </div>
     <button id="helpCloseBtn" class="settings-close-btn" tabindex="0">とじる</button>
   </div>
@@ -3510,6 +3516,40 @@ document.getElementById('gazeSettingsResetBtn').addEventListener('click', resetG
 /* =====================================================================
    settings panel open/close
 ===================================================================== */
+/* RECORD-ENTRY-UNIFY-3: 設定ビュー/記録ビューの切り替え(記録の中身・描画・CSV・削除は従来のまま)。 */
+function recordEntryAfterSwitch(focusEl) {
+  if (typeof scanMode !== 'undefined' && scanMode) {
+    refreshSwitchScanItems();
+    var i = scanTargets.indexOf(focusEl);
+    if (i >= 0) {
+      clearScanHighlight_classOnly();
+      scanFocusIndex = i;
+      focusEl.focus({ preventScroll: true });
+      focusEl.classList.add('scan-focus');
+    }
+  } else if (focusEl) {
+    focusEl.focus({ preventScroll: true });
+  }
+}
+function showSettingsView(moveFocus) {
+  document.getElementById('recordsView').hidden = true;
+  document.getElementById('settingsView').hidden = false;
+  var eb = document.getElementById('recordViewBtn');
+  eb.setAttribute('aria-expanded', 'false');
+  if (moveFocus) recordEntryAfterSwitch(eb);
+}
+function showRecordsView() {
+  recordsShowAll = false;
+  document.getElementById('recordsConfirm').hidden = true;
+  document.getElementById('settingsView').hidden = true;
+  document.getElementById('recordsView').hidden = false;
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'true');
+  renderRecords();
+  recordEntryAfterSwitch(document.getElementById('recordBackToSettingsBtn'));
+}
+document.getElementById('recordViewBtn').addEventListener('click', showRecordsView);
+document.getElementById('recordBackToSettingsBtn').addEventListener('click', function() { showSettingsView(true); });
+
 function openSettings() {
   if (!helpPanel.hidden) closeHelp();
   cancelActiveDrag();
@@ -3517,6 +3557,7 @@ function openSettings() {
   settingsBtn.setAttribute('aria-expanded', 'true');
   puzzleSampleSettingRow.hidden = (currentConcept !== 'puzzle'); // defensive re-sync (§22)
   puzzleSoundSettingRow.hidden = (currentConcept !== 'puzzle');
+  showSettingsView(false);
   renderRecords();
   if (scanMode) refreshSwitchScanItems();
 }

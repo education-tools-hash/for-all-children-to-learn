@@ -48,6 +48,14 @@ function parseCsv(text) {
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return rows;
 }
+// RECORD-ENTRY-UNIFY-3: 設定内一覧型の教材(じゅんばん/みる)は 歯車 → せってい →「📋 この教材の きろく」で記録ビューを開く(入口変更に伴う手順の更新)。
+async function openAppRecordViaSettings(page) {
+  await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
+  await page.locator('#donomanaSettingsProxy').click(); await page.waitForTimeout(500);
+  await page.locator('#recordViewBtn').scrollIntoViewIfNeeded().catch(() => {});
+  await page.locator('#recordViewBtn').click();
+  await page.waitForSelector('#recordsView', { state: 'visible' });
+}
 // RECORD-ENTRY-UNIFY-2A: 左下の「📋 きろく」は廃止。記録は 歯車 → せってい →「📋 この教材の きろく」から開く(入口変更に伴う手順の更新)。
 async function openRecordViaSettings(page) {
   await page.locator('#donomanaA11yBtn').click(); await page.waitForTimeout(300);
@@ -192,7 +200,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   // --- じゅんばん(教材内に既存の「きろく」とCSV) ---
   const jp = await ctx.newPage(); watch(jp);
   await jp.goto(url('junban-miyou-app.html'));
-  await jp.evaluate(() => renderRecords());
+  await openAppRecordViaSettings(jp);
   const jitems = await jp.evaluate(() => [...document.querySelectorAll('#recordsList .record-item')].map(n => n.innerText));
   const jwant = JB.getSessionRows(jlog.slice(0, 3)).map(rowText), jwantC = JB.getSessionRows(jlog.slice(0, 3)).map(commonText);
   check('じゅんばん教材内: 活動ごとに「じゅんばんの かてい」と順序の行が出る', jitems.length === 2 && jitems.some(t => t.includes('じゅんばんの かてい') && jwant.every(w => t.includes(w))), jitems);
@@ -244,7 +252,7 @@ const procOnly = body => body.filter(x => /かいめ|ながれ|じゅんばん|�
   // --- みるとひろがる ---
   const hp = await ctx.newPage(); watch(hp);
   await hp.goto(url('miru-hirogaru-app.html'));
-  await hp.evaluate(() => renderRecords());
+  await openAppRecordViaSettings(hp);
   const hitems = await hp.evaluate(() => [...document.querySelectorAll('#recordsList .record-item')].map(n => n.innerText));
   const hwant = MH.getSessionRows(mhlog).map(rowText), hwantC = MH.getSessionRows(mhlog).map(commonText);
   check('みるとひろがる 教材内: 対象ごとの反応(回数・さいしょの反応)が出る', hitems.length === 1 && hitems[0].includes('はんのうの かてい') && hwant.every(w => hitems[0].includes(w)) && hitems[0].includes('たいこ に 2かい はんのうした（さいしょは 1.8びょう）'), hitems);
