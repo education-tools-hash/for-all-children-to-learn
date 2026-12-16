@@ -180,7 +180,7 @@ async function sceneModel(page) {
   ok(nx.tab === 'tab-simulate' && nx.cards === quakeN && nx.bar === 'none' && /じしん/.test(nx.title), '「つぎは たいけん」で、その災害の場面一覧へ', JSON.stringify(nx));
 
   // ---- 5. ％表示が残っていない ----
-  const tabs = ['learn', 'simulate', 'quiz', 'checklist', 'bag', 'teacher'];
+  const tabs = ['learn', 'simulate', 'quiz', 'checklist', 'bag']; // 束4b: 先生用タブは廃止。記録の画面の％チェックは下の「きろくの画面に％が無い」で行う;
   for (const t of tabs) {
     await page.evaluate(x => switchTab(x), t);
     if (t === 'simulate') await page.evaluate(() => { backToMenu(); renderBadgeGrid(); });
@@ -203,13 +203,15 @@ async function sceneModel(page) {
     localStorage.setItem('bosai_log', JSON.stringify(old));
   });
   await page.reload();
-  await page.evaluate(() => { document.getElementById('pin-input').value = '1234'; checkPin(); switchTab('teacher'); });
-  const recText = await page.evaluate(() => document.getElementById('panel-teacher').innerText);
+  // 束4b: 記録の入口は設定の中(openSettings → openRecords)。PINの画面を経て開く
+  await page.evaluate(() => { openSettings(); openRecords(); document.getElementById('pin-input').value = '1234'; checkPin(); });
+  const recText = await page.evaluate(() => document.getElementById('records-modal').innerText);
   ok(/5こ中 3こ/.test(recText) && /4こ中 2こ/.test(recText), '古い形の記録を読めて、数(○こ中 ○こ)で表示される');
-  ok(!PCT.test(recText), 'きろくタブに％が無い');
+  ok(!PCT.test(recText), 'きろくの画面に％が無い');
   await page.evaluate(() => printReport());
   const printTxt = await page.evaluate(() => { const el = document.getElementById('print-overlay'); const t = el ? el.innerText : ''; if (el) el.remove(); return t; });
   ok(printTxt.length > 0 && !PCT.test(printTxt), '印刷用の表に％が無い', printTxt.length ? '' : '(overlay not found)');
+  await page.evaluate(() => closeSettings()); // 束4b: 記録の画面は設定の中から開くので、次の手順の前に閉じる(先生用タブでは、タブの切り替えで離れていた)
   // 詳細ページ
   const detail = fs.readFileSync(DETAIL, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
   ok(!PCT.test(detail), '詳細ページ(生成物)に％が無い');
@@ -225,9 +227,9 @@ async function sceneModel(page) {
     const ids = [...document.querySelectorAll('.tab-nav [role=tab]')].map(b => b.id);
     const adult = document.querySelector('#panel-learn .adult-box');
     return { ids, adultText: adult ? adult.innerText : '', hazardInAdult: !!(adult && adult.querySelector('a[href*="disaportal"]')),
-      checklistBand: !!document.querySelector('#panel-checklist .adult-band'), teacherBand: !!document.querySelector('#panel-teacher .adult-band') };
+      checklistBand: !!document.querySelector('#panel-checklist .adult-band'), teacherBand: !!document.querySelector('#records-modal .adult-band') };
   });
-  ok(sep.ids.join() === 'tab-learn,tab-simulate,tab-quiz,tab-bag,tab-checklist,tab-teacher', 'タブのid・子ども用タブの順番は同じ(まなぶ→たいけん→クイズ→にもつ)', sep.ids.join());
+  ok(sep.ids.join() === 'tab-learn,tab-simulate,tab-quiz,tab-bag,tab-checklist', 'タブのid・子ども用タブの順番は同じ(まなぶ→たいけん→クイズ→にもつ)', sep.ids.join());
   ok(/おうちのひと・せんせいへ/.test(sep.adultText) && sep.hazardInAdult, 'ハザードマップの案内は「おうちのひと・せんせいへ」のまとまりにある');
   ok(sep.checklistBand && sep.teacherBand, 'チェック・きろくに「おうちのひと・せんせいへ」の表示がある');
   const learnFirst = await page.evaluate(() => { const k = document.querySelector('#panel-learn').children; return [k[0].className, k[1].className]; });

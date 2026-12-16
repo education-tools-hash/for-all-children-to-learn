@@ -196,7 +196,10 @@ const LEGACY_MITSU = { time: TWO_DAYS_AGO_ISO, level: 1, selectedPosition: 'み�
   console.log('  sample row (wrong):', bExpRows[1].label, bExpRows[1].value);
 
   section('B2. ぼうさい: 教材内「くわしく」/ CSV');
-  await bp.locator('#tab-teacher').click();
+  // 束4b: 記録の入口は、先生用タブから「設定の中の📋 この教材の きろく」(→PINの画面)へ移った
+  await bp.locator('#donomanaA11yBtn').click();
+  await bp.locator('#donomanaSettingsProxy').click();
+  await bp.locator('#recordViewBtn').click();
   await bp.locator('#pin-input').fill('1234');
   await bp.waitForSelector('#teacher-dash', { state: 'visible' });
   await bp.waitForFunction(() => document.querySelectorAll('button[onclick^="toggleDetail"]').length >= 2);
