@@ -126,6 +126,8 @@
      .modal-backdrop/.help-modal/.help-body/.help-close-btnはhelpModalと共用する。 */
   .record-history-open-btn { display:block; margin:6px auto 12px; background:none; border:2px solid #dfe6e9; color:#636e72; border-radius:50px; padding:8px 16px; font-family:inherit; font-size:0.85rem; font-weight:700; cursor:pointer; min-height:44px; }
   .record-history-open-btn:hover { border-color:#74b9ff; color:#74b9ff; }
+  /* RECORD-ENTRY-UNIFY-4A: 設定入口は共通A11yパネル(SETTINGS_PROXY)のみ。#tokeiSettingsBtn は常に非表示(opacity:0+tabindex=-1)で、走査候補・Tab順序には含めない。 */
+  #tokeiSettingsBtn { position:absolute; left:0; top:0; width:1px; height:1px; overflow:hidden; opacity:0; }
   .record-history { max-height:40vh; overflow-y:auto; margin:6px 0; }
   .record-history-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; border-bottom:1px solid #edf1f0; }
   .record-history-row:last-child { border-bottom:none; }
@@ -137,6 +139,11 @@
   .record-history-del:hover { background:rgba(192,57,43,0.1); }
   .record-process { flex:0 0 100%; font-size:0.8rem; color:#3B4A54; }
   .record-process summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:#636e72; font-weight:700; }
+  /* RECORD-ENTRY-UNIFY-4A: ブラウザ標準の三角は消し、「▼」(開くと「▲」)を付ける。矢印は生成内容(::before)なので読み上げ・文字列には入れない。 */
+  .record-process summary { list-style:none; }
+  .record-process summary::-webkit-details-marker { display:none; }
+  .record-process summary::before { content:'▼'; content:'▼' / ''; margin-right:6px; }
+  .record-process[open] summary::before { content:'▲'; content:'▲' / ''; }
   .record-process ul { margin:0 0 6px; padding-left:1.2em; }
   .record-process li { margin:2px 0; }
   .record-history-empty { text-align:center; color:#636e72; font-size:0.9rem; padding:20px 0; }
@@ -577,11 +584,12 @@
 
 
 <!-- a11y-panel: 自動挿入 (generate.js) -->
-
+<style>#tokeiSettingsBtn{opacity:0 !important;pointer-events:none !important;}</style>
 <style>#donomanaA11yBtn:focus-visible,#donomanaA11yPanel button:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}</style>
 <button id="donomanaA11yBtn" class="scannable" data-scan="1" aria-label="アクセシビリティ設定" aria-expanded="false" aria-controls="donomanaA11yPanel" title="アクセシビリティ設定" style="position:fixed;bottom:16px;right:16px;z-index:99998;width:48px;height:48px;border-radius:50%;border:none;background:#00A99D;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">⚙</button>
 <div id="donomanaA11yPanel" role="dialog" aria-label="アクセシビリティ設定" aria-hidden="true" style="display:none;position:fixed;bottom:76px;right:16px;z-index:99998;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.25);padding:18px;width:260px;max-width:calc(100vw - 32px);font-family:'Noto Sans JP',sans-serif;">
   <div style="font-weight:900;font-size:14px;margin-bottom:12px;color:#333;">⚙ アクセシビリティ設定</div>
+  <button id="donomanaSettingsProxy" style="width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;padding:10px;margin-bottom:10px;border-radius:8px;border:2px solid #00A99D;background:#fff;color:#00857B;font-size:12px;font-weight:900;cursor:pointer;">🔧 このアプリの詳細設定を開く</button>
   <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🎨 表示モード</div>
   <div style="display:flex;gap:6px;margin-bottom:14px;">
     <button data-a11y-contrast="normal" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">通常</button>
@@ -747,6 +755,86 @@
       donomanaAnnounceA11y(b.dataset.a11ySr === 'on' ? '読み上げ機能をオンにしました' : '読み上げ機能をオフにしました');
     }); });
     
+  document.querySelectorAll("#tokeiSettingsBtn").forEach(function(el){
+    el.tabIndex = -1;
+    el.setAttribute('aria-hidden', 'true');
+  });
+  var proxyBtn = document.getElementById('donomanaSettingsProxy');
+  if (proxyBtn) {
+    // フォーカス可能条件の最小十分セット(Phase16.44-C横断調査で導出、Phase16.45-Bでdisplay/opacity判定を追加):
+    // 接続済み・disabledでない・tabIndex!==-1・hidden属性/祖先なし・inert配下でない・
+    // クライアント矩形を持つ・display:noneでない・visibility:hidden/collapseでない・opacity:0でない。
+    // pointer-events:noneはキーボードフォーカス可否と一致しないため判定条件に含めない。
+    function donomanaIsFocusable(el){
+      if (!el || !el.isConnected || el.disabled || el.tabIndex === -1) return false;
+      if (el.hasAttribute('hidden') || el.closest('[hidden]') || el.closest('[inert]')) return false;
+      if (el.getClientRects().length === 0) return false;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+      if (Number.parseFloat(cs.opacity) === 0) return false;
+      return true;
+    }
+    function donomanaFirstFocusable(root){
+      if (!root) return null;
+      var cands = root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]');
+      for (var i = 0; i < cands.length; i++) { if (donomanaIsFocusable(cands[i])) return cands[i]; }
+      return null;
+    }
+    proxyBtn.addEventListener('click', function(e){
+      // 実際のクリックイベントがこのままdocumentまでバブリングすると、
+      // アプリ側の「パネル外をクリックしたら閉じる」処理が、いま開いたばかりの
+      // 設定パネルを"外側クリック"と誤認してすぐ閉じてしまう(反応しないように見えるバグの原因)。
+      // これを防ぐため、実クリックの伝播はここで止める。
+      e.stopPropagation();
+      var candidates = Array.from(document.querySelectorAll("#tokeiSettingsBtn"));
+      // 複数該当する場合、実際に表示されている（offsetParentがnullでない）ものを優先
+      var original = candidates.find(function(el){ return el.offsetParent !== null; }) || candidates[0];
+      panel.style.display = 'none';
+      btn.setAttribute('aria-expanded', 'false');
+      panel.setAttribute('aria-hidden', 'true');
+      if (!original) return;
+      // Phase16.45-A: 上のpanel非表示により、フォーカス中だった#donomanaSettingsProxyの祖先が
+      // display:noneになる。ブラウザは非同期にfocusout(relatedTarget=null)を発生させdocument.body
+      // へフォーカスを落とす(Phase16.43調査で確認した既存の構造的バグ)。originalへ明示的にfocusして
+      // からclickすることで大半のアプリではこれを未然に防げるが、original自身がdisplay:none等で
+      // フォーカス不能なアプリも存在するため(Phase16.44-C調査)、その場合に備えたfallbackも用意する。
+      var controlsId = original.getAttribute('aria-controls');
+      var beforeVisible = null;
+      if (!controlsId) {
+        // aria-controlsが無いアプリ向け: クリック前の可視要素集合を保存し、
+        // fallback時にクリック後との差分(新たに可視化された要素)を求める。
+        beforeVisible = new Set();
+        document.querySelectorAll('body *').forEach(function(el){
+          if (el.getClientRects().length > 0) beforeVisible.add(el);
+        });
+      }
+      original.focus();
+      original.click();
+      // BODYへ落ちた場合に加え、original.focus()自体は成功しているがoriginalがgenerate.jsにより
+      // 恒常的にopacity:0/display:noneで隠されているため、キーボード操作者から見て不可視なフォーカス
+      // (例: time-timerの#settingsToggle)が残るケースも救済する(Phase16.45-B)。アプリ独自のfocus処理が
+      // 既にoriginal以外の要素へ移動させている場合はここで何もしない(既存の独自focus処理を壊さないため)。
+      // janken-app/register-app等、自前で約50ms後にfocusを移すアプリより十分後の100msで判定する。
+      setTimeout(function(){
+        var active = document.activeElement;
+        var needsFallback = (active === document.body) || (active === original && !donomanaIsFocusable(original));
+        if (!needsFallback) return;
+        var target = null;
+        if (controlsId) {
+          target = donomanaFirstFocusable(document.getElementById(controlsId));
+        } else {
+          var newly = [];
+          document.querySelectorAll('body *').forEach(function(el){
+            if (el.getClientRects().length > 0 && !beforeVisible.has(el)) newly.push(el);
+          });
+          for (var i = 0; i < newly.length; i++) {
+            if (/^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(newly[i].tagName) && donomanaIsFocusable(newly[i])) { target = newly[i]; break; }
+          }
+        }
+        if (target) target.focus();
+      }, 100);
+    });
+  }
     var resetBtn = document.getElementById('donomanaA11yReset');
     if (resetBtn) resetBtn.addEventListener('click', function(){
       applyContrast('normal'); applyFont('normal'); applyScreenReader(false);
@@ -915,7 +1003,6 @@
   <div class="quiz-area">
     <div class="quiz-mode-select" id="quizModeSelect">
       <div class="quiz-mode-label">📋 もんだいのしゅるいをえらんでね！</div>
-      <button class="record-history-open-btn" id="openRecordHistoryBtn" aria-controls="recordModal" aria-expanded="false" onclick="openRecordHistory()">📚 これまでの きろくを みる</button>
       <div class="quiz-mode-btns">
         <button class="mode-btn active" id="modeBtn-read" onclick="selectQuizMode('read')">
           <span class="mode-icon">🕐→📝</span><span>よむもんだい</span>
@@ -1119,9 +1206,22 @@
 
       <h3>記録について</h3>
       <p>「もんだいにちょうせん」で問題に取り組むと、「せんせいむけ きろく」から基本スコア・出題形式別の正答率・つまずき分析・問題ごとの詳細を確認でき、PNG保存・CSV書き出し・印刷もできます。この画面はこの回の取り組みだけを表示するもので、ホームに戻ったりページを閉じたりすると消えます。</p>
-      <p>1回分のもんだい（8問）を最後まで終えると、日時・むずかしさ・せいかい数などの記録がこの端末に保存されます。「もんだいにちょうせん」の最初の画面にある「📚 これまでの きろくを みる」から、過去の記録一覧の確認・記録ごとの削除・すべて削除・CSV書き出しができます。この記録はこの端末のブラウザに保存され、ページを閉じたり再度開いたりしても消えません（ブラウザのデータを消去した場合を除きます）。</p>
+      <p>1回分のもんだい（8問）を最後まで終えると、日時・むずかしさ・せいかい数などの記録がこの端末に保存されます。共通の「アクセシビリティ設定」の詳しい設定の中の「📋 この教材の きろく」から、過去の記録一覧の確認・記録ごとの削除・すべて削除・CSV書き出しができます。この記録はこの端末のブラウザに保存され、ページを閉じたり再度開いたりしても消えません（ブラウザのデータを消去した場合を除きます）。</p>
     </div>
     <button class="help-close-btn" id="helpCloseBtn">とじる</button>
+  </div>
+</div>
+
+<!-- RECORD-ENTRY-UNIFY-4A: せってい(記録の入口だけを置く。むずかしさ・音は従来どおり画面の上のボタンから)。入口は共通A11yパネルの「このアプリの詳細設定を開く」から開く。 -->
+<button type="button" id="tokeiSettingsBtn" aria-controls="settingsModal" aria-expanded="false" tabindex="-1" aria-hidden="true">せってい</button>
+<div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" inert aria-hidden="true">
+  <div class="help-modal">
+    <h2 id="settingsModalTitle" tabindex="-1">⚙️ せってい</h2>
+    <div class="help-body">
+      <p>むずかしさ・音の切り替えは、画面の上のボタンから行えます。</p>
+      <button type="button" id="recordViewBtn" tabindex="0" aria-haspopup="dialog" aria-controls="recordModal" aria-expanded="false" style="display:block;width:100%;min-height:44px;margin-top:16px;border:none;border-radius:50px;padding:12px 24px;font-size:0.95rem;font-weight:700;font-family:inherit;cursor:pointer;color:#fff;background:#00857B;">📋 この教材の きろく</button>
+    </div>
+    <button class="help-close-btn" id="settingsCloseBtn">とじる</button>
   </div>
 </div>
 
@@ -1902,13 +2002,61 @@ document.addEventListener('keydown', e => {
 // 標準的なfocus trapを実装する(first/lastの間はブラウザの自然な
 // Tab順に任せ、両端でのみ折り返す)。
 // ============================================================
+// RECORD-ENTRY-UNIFY-4A: せってい(helpModal/recordModalと同じ inert 切替・Escape・Tab の閉じ込め)。
+// 記録(#recordModal)は設定の上に重ねて開き、閉じると入口(#recordViewBtn)へフォーカスが戻る。
+function openTokeiSettings() {
+  const m = document.getElementById('settingsModal');
+  m.classList.add('open');
+  m.removeAttribute('inert');
+  m.setAttribute('aria-hidden', 'false');
+  document.getElementById('tokeiSettingsBtn').setAttribute('aria-expanded', 'true');
+  document.getElementById('settingsModalTitle').focus();
+}
+function closeTokeiSettings() {
+  const m = document.getElementById('settingsModal');
+  m.classList.remove('open');
+  m.setAttribute('inert', '');
+  m.setAttribute('aria-hidden', 'true');
+  document.getElementById('tokeiSettingsBtn').setAttribute('aria-expanded', 'false');
+  // #tokeiSettingsBtn は常に非表示のため、フォーカスは見えている入口(共通A11yボタン)へ戻す
+  const a11yBtn = document.getElementById('donomanaA11yBtn');
+  if (a11yBtn) a11yBtn.focus();
+}
+document.getElementById('tokeiSettingsBtn').addEventListener('click', openTokeiSettings);
+document.getElementById('settingsCloseBtn').addEventListener('click', closeTokeiSettings);
+document.getElementById('settingsModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeTokeiSettings(); });
+document.getElementById('recordViewBtn').addEventListener('click', openRecordHistory);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!document.getElementById('settingsModal').classList.contains('open')) return;
+  if (document.getElementById('recordModal').classList.contains('open')) return; // 記録が開いている間は記録だけを閉じる
+  const a11yPanel = document.getElementById('donomanaA11yPanel');
+  if (a11yPanel && a11yPanel.style.display === 'block') return;
+  closeTokeiSettings();
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const m = document.getElementById('settingsModal');
+  if (!m.classList.contains('open')) return;
+  if (document.getElementById('recordModal').classList.contains('open')) return;
+  const active = document.activeElement;
+  const a11yBtn = document.getElementById('donomanaA11yBtn');
+  const a11yPanel = document.getElementById('donomanaA11yPanel');
+  if (a11yPanel && a11yPanel.style.display === 'block' && (active === a11yBtn || a11yPanel.contains(active))) return;
+  const first = document.getElementById('settingsModalTitle');
+  const last = document.getElementById('settingsCloseBtn');
+  if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+});
+
 function openRecordHistory() {
   renderRecordHistory();
   const m = document.getElementById('recordModal');
   m.classList.add('open');
   m.removeAttribute('inert');
   m.setAttribute('aria-hidden', 'false');
-  document.getElementById('openRecordHistoryBtn').setAttribute('aria-expanded', 'true');
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'true');
+  const sm = document.getElementById('settingsModal'); if (sm) sm.setAttribute('inert', ''); // 記録を開いている間は下の設定を操作・読み上げの対象にしない
   document.getElementById('recordModalTitle').focus();
 }
 function closeRecordHistory() {
@@ -1916,8 +2064,9 @@ function closeRecordHistory() {
   m.classList.remove('open');
   m.setAttribute('inert', '');
   m.setAttribute('aria-hidden', 'true');
-  document.getElementById('openRecordHistoryBtn').setAttribute('aria-expanded', 'false');
-  document.getElementById('openRecordHistoryBtn').focus();
+  document.getElementById('recordViewBtn').setAttribute('aria-expanded', 'false');
+  const sm = document.getElementById('settingsModal'); if (sm && sm.classList.contains('open')) sm.removeAttribute('inert');
+  document.getElementById('recordViewBtn').focus();
 }
 document.getElementById('recordCloseBtn').addEventListener('click', closeRecordHistory);
 document.getElementById('recordModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeRecordHistory(); });

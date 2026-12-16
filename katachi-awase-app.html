@@ -432,7 +432,8 @@
   .toggle-slider::before { content: ''; position: absolute; width: 21px; height: 21px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .2s; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
   .toggle input:checked + .toggle-slider { background: var(--dm-color-primary,#00A99D); }
   .toggle input:checked + .toggle-slider::before { transform: translateX(21px); }
-  #settingsCloseBtn { min-height: 44px; padding: var(--dm-space-2,8px) var(--dm-space-4,16px); border-radius: var(--dm-radius-md,9px); border: 2px solid var(--dm-color-border,#EDF1F0); background: #fff; cursor: pointer; margin-top: var(--dm-space-4,16px); }
+  /* RECORD-ENTRY-UNIFY-4A: 「とじる」の見た目を全教材でそろえる(くらべようの現行: 全幅・ピル型・淡い背景・中央文字)。 */
+  #settingsCloseBtn { display: block; width: 100%; min-height: 44px; padding: var(--dm-space-2,8px) var(--dm-space-4,16px); border-radius: var(--dm-radius-pill,999px); border: none; background: var(--dm-color-soft,#F6F9FA); color: var(--dm-color-ink,#3B4A54); font-family: inherit; font-size: var(--dm-font-size-body,1.0625rem); font-weight: 900; text-align: center; cursor: pointer; margin-top: var(--dm-space-4,16px); }
 
   .record-item { border: 1px solid var(--dm-color-border,#EDF1F0); border-radius: var(--dm-radius-md,9px); padding: var(--dm-space-3,12px); margin-bottom: var(--dm-space-3,12px); font-size: 0.9375rem; }
   .record-item-title { font-weight: 700; margin-bottom: 4px; }
@@ -3628,6 +3629,15 @@ togglePuzzleSample.addEventListener('change', function() {
 ===================================================================== */
 var recordsShowAll = false;
 
+// RECORD-ENTRY-UNIFY-4A: 展開できる行に「▼」(開くと「▲」)を付ける。矢印は読み上げの対象にしない(aria-hidden)。表示文は「▼ くわしく見る」「▲ とじる」。
+function setRecordExpandLabel(btn, open) {
+  btn.textContent = '';
+  var arrow = document.createElement('span');
+  arrow.setAttribute('aria-hidden', 'true');
+  arrow.textContent = open ? '▲' : '▼';
+  btn.appendChild(arrow);
+  btn.appendChild(document.createTextNode(' ' + (open ? 'とじる' : 'くわしく見る')));
+}
 function groupLogIntoSessions(log) {
   // unlike a single-entry-per-question log, katachi logs one entry per PLACED SHAPE, so several
   // consecutive entries can legitimately share the same questionIndex (every shape in one problem).
@@ -3729,13 +3739,13 @@ function appendRecordDetailToggle(item, detailLines, index) {
   expandBtn.type = 'button';
   expandBtn.className = 'record-expand-btn';
   expandBtn.tabIndex = 0;
-  expandBtn.textContent = 'くわしく見る';
+  setRecordExpandLabel(expandBtn, false);
   expandBtn.setAttribute('aria-expanded', 'false');
   expandBtn.setAttribute('aria-controls', detailId);
   expandBtn.addEventListener('click', function() {
     var willShow = detailBox.hidden;
     detailBox.hidden = !willShow;
-    expandBtn.textContent = willShow ? 'とじる' : 'くわしく見る';
+    setRecordExpandLabel(expandBtn, willShow);
     expandBtn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
     if (scanMode) refreshSwitchScanItems();
   });

@@ -2444,6 +2444,15 @@ function level4QuestionDetails(sess) {
   });
 }
 
+// RECORD-ENTRY-UNIFY-4A: 展開できる行に「▼」(開くと「▲」)を付ける。矢印は読み上げの対象にしない(aria-hidden)。表示文は「▼ くわしく見る」「▲ とじる」。
+function setRecordExpandLabel(btn, open) {
+  btn.textContent = '';
+  var arrow = document.createElement('span');
+  arrow.setAttribute('aria-hidden', 'true');
+  arrow.textContent = open ? '▲' : '▼';
+  btn.appendChild(arrow);
+  btn.appendChild(document.createTextNode(' ' + (open ? 'とじる' : 'くわしく見る')));
+}
 // kept out of renderRecords()'s loop body on purpose: var is function-scoped,
 // so detailBox/expandBtn declared inline there would all share one binding
 // across iterations, and every button ended up toggling only the last record.
@@ -2462,13 +2471,13 @@ function appendRecordDetailToggle(item, detailLines, index) {
   expandBtn.type = 'button';
   expandBtn.className = 'record-expand-btn';
   expandBtn.tabIndex = 0;
-  expandBtn.textContent = 'くわしく見る';
+  setRecordExpandLabel(expandBtn, false);
   expandBtn.setAttribute('aria-expanded', 'false');
   expandBtn.setAttribute('aria-controls', detailId);
   expandBtn.addEventListener('click', function() {
     var willShow = detailBox.hidden;
     detailBox.hidden = !willShow;
-    expandBtn.textContent = willShow ? 'とじる' : 'くわしく見る';
+    setRecordExpandLabel(expandBtn, willShow);
     expandBtn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
     if (scanMode) refreshSwitchScanItems();
   });

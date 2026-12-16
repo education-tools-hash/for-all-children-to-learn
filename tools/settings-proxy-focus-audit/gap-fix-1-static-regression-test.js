@@ -31,10 +31,13 @@ check(
 );
 check('ongaku-app is in hideWithDisplayNone', hideWithDisplayNone.has('ongaku-app'));
 
-// tokei-app/nazorin-print correctly have no own settings UI to proxy -- guard
+// nazorin-print correctly has no own settings UI to proxy -- guard
 // against someone "fixing" that absence by mistake in a future Phase without
 // re-checking the app first (Design Contract v1.0 §1.4).
-check('tokei-app intentionally has no SETTINGS_PROXY entry', !SETTINGS_PROXY['tokei-app']);
+// RECORD-ENTRY-UNIFY-4A: tokei-app now has its own 「せってい」(opened only via the common A11y panel);
+// this replaces the earlier "tokei-app has no entry" guard (the intent changed with the new settings modal).
+check('tokei-app has a SETTINGS_PROXY entry (RECORD-ENTRY-UNIFY-4A)', !!SETTINGS_PROXY['tokei-app']);
+check('tokei-app selector targets #tokeiSettingsBtn', SETTINGS_PROXY['tokei-app'] && SETTINGS_PROXY['tokei-app'].selector === '#tokeiSettingsBtn');
 check('nazorin-print intentionally has no SETTINGS_PROXY entry', !SETTINGS_PROXY['nazorin-print']);
 
 console.log(`\n${pass}/${pass + fail} checks passed.`);

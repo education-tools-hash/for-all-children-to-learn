@@ -42,14 +42,16 @@
     var title = el('div', { id: 'donomanaProcessRecordTitle' }, opts.title || 'きろく');
     title.style.cssText = 'font-weight:800;font-size:18px;';
     var csv = el('button', { type: 'button', id: 'donomanaProcessRecordCsv' }, '📄 CSVで保存');
-    var close = el('button', { type: 'button', id: 'donomanaProcessRecordClose', 'aria-label': 'とじる' }, '✕ とじる');
-    [csv, close].forEach(function (b) { b.style.cssText = 'min-height:44px;padding:8px 14px;border:1px solid #00857B;border-radius:10px;background:#fff;color:#00857B;font-family:inherit;font-weight:700;cursor:pointer;'; });
+    var close = el('button', { type: 'button', id: 'donomanaProcessRecordClose', 'aria-label': 'とじる' }, 'とじる');
+    [csv].forEach(function (b) { b.style.cssText = 'min-height:44px;padding:8px 14px;border:1px solid #00857B;border-radius:10px;background:#fff;color:#00857B;font-family:inherit;font-weight:700;cursor:pointer;'; });
     var right = el('div'); right.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
-    right.appendChild(csv); right.appendChild(close);
+    right.appendChild(csv);
+    // RECORD-ENTRY-UNIFY-4A: 「とじる」は画面下部の全幅ボタンに(束3の5教材と同じ: 全幅・ピル型・淡い背景・中央文字)。id・押したあとの戻り先とフォーカスは従来のまま。
+    close.style.cssText = 'display:block;width:calc(100% - 32px);box-sizing:border-box;min-height:44px;margin:0 16px 16px;padding:8px 16px;border:none;border-radius:999px;background:#F6F9FA;color:#3B4A54;font-family:inherit;font-size:1.0625rem;font-weight:900;text-align:center;cursor:pointer;flex-shrink:0;';
     head.appendChild(title); head.appendChild(right);
     var list = el('div', { id: 'donomanaProcessRecordList' });
     list.style.cssText = 'overflow:auto;padding:8px 16px 16px;font-size:14px;line-height:1.6;';
-    box.appendChild(head); box.appendChild(list); back.appendChild(box);
+    box.appendChild(head); box.appendChild(list); box.appendChild(close); back.appendChild(box);
     if (!opts.noFloatingButton) document.body.appendChild(btn);
     document.body.appendChild(back);
     if (opts.zIndex) back.style.zIndex = String(opts.zIndex);

@@ -1034,8 +1034,9 @@ const SETTINGS_PROXY = {
   // Phase COMMON-A11Y-SETTINGS-PROXY-GAP-FIX-1: timetable-app.html・ongaku-app.htmlは
   // いずれも共通A11yパネルから到達できる独自設定UIを既に持っているが、この
   // マップへの登録が欠落していた(Common A11y Widget Design Contract v1.0の
-  // 現状棚卸しで判明)。tokei-app/nazorin-printは独自設定UI自体を持たないため
+  // 現状棚卸しで判明)。nazorin-printは独自設定UI自体を持たないため
   // 未登録のままで正しく、この2件とは事情が異なる。
+  // (tokei-appは RECORD-ENTRY-UNIFY-4A で「せってい」を新設したため、下の登録がある。)
   // timetable-app: 設定は#sec-settingsという独自タブ(.tab-btn群の1つ)。
   // onclickのみでid/data-tab属性を持たないため、属性値セレクタで指定する
   // (okane-appの[onclick="openSettingsModal()"]と同じ考え方)。
@@ -1051,6 +1052,9 @@ const SETTINGS_PROXY = {
   // キャッシュレス(cashless-app): ringo-potton-appと同じ方式。設定入口は共通A11yパネルのこの1つのみで、
   // #cashlessSettingsBtnは常に非表示(opacity:0+tabindex=-1)。Switch Scan候補・Tab順序にも含めない。
   'cashless-app':       { selector: '#cashlessSettingsBtn', label: '🔧 このアプリの詳細設定を開く' },
+  // とけい(tokei-app): 記録の入口だけを置く「せってい」を新設(RECORD-ENTRY-UNIFY-4A)。設定入口は共通A11yパネルのこの1つのみで、
+  // #tokeiSettingsBtn は常に非表示(opacity:0+tabindex=-1)。Switch Scan候補・Tab順序には含めない。
+  'tokei-app':          { selector: '#tokeiSettingsBtn', label: '🔧 このアプリの詳細設定を開く' },
 };
 
 // アプリごとに読み上げセクションの有無・既存設定への橋渡しを切り替えてパネルHTML/JSを生成する

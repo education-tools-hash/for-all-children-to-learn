@@ -23,6 +23,7 @@ function section(t) { console.log('\n=== ' + t + ' ==='); }
 const T0 = Date.UTC(2026, 11, 10, 0, 0, 0);
 const iso = ms => new Date(T0 + ms).toISOString();
 const H = 3600000;
+const sa4 = t => typeof t === 'string' ? t.replace(/[▼▲]\s*/g, '') : t; // 束4a: 「くわしく見る」の前の矢印の記号だけ
 
 // 12 まとまり × 2 件(まとまりの間は3時間あけ、くらべよう/かたちは level も入れ替えて別の活動にする)。教材の「もっと見る」(5件/8件)も出る件数にする。
 function seed(make, groups) { const out = []; for (let g = 0; g < groups; g++) { out.push(make(g, 0, g * 3 * H)); out.push(make(g, 1, g * 3 * H + 4000)); } return out; }
@@ -171,10 +172,10 @@ const scanIds = page => page.evaluate(() => buildScanItems().map(e => e.id).filt
       await openSettings(b.page);
       await b.page.evaluate(() => document.getElementById('recordsList').scrollIntoView({ block: 'center' }));
       const bl = await items(b.page);
-      check('一覧の文が変更前と同じ(最初の件数)', JSON.stringify(bl) === JSON.stringify(lst), { base: bl.length, now: lst.length });
+      check('一覧の文が変更前と同じ(最初の件数。束4aの「▼/▲」の記号だけを除く)', JSON.stringify(bl.map(sa4)) === JSON.stringify(lst.map(sa4)), { base: bl.length, now: lst.length });
       await b.page.click('#recordsShowMoreBtn'); await b.page.waitForTimeout(300);
       const bla = await items(b.page);
-      check('一覧の文が変更前と同じ(もっと見る後)', JSON.stringify(bla) === JSON.stringify(lstAll), { base: bla.length, now: lstAll.length });
+      check('一覧の文が変更前と同じ(もっと見る後。束4aの「▼/▲」の記号だけを除く)', JSON.stringify(bla.map(sa4)) === JSON.stringify(lstAll.map(sa4)), { base: bla.length, now: lstAll.length });
       const bcsv = await dl(b.page, '#recordsCsvBtn');
       check('CSVが変更前と同じ(見出し行とデータ行、' + csvRows.length + '行)', bcsv === csv, { base: bcsv.split('\n').length, now: csv.split('\n').length });
       await b.ctx.close();
