@@ -1314,14 +1314,6 @@
         <span class="btn-label">せってい</span>
       </button>
     </div>
-
-    <div style="margin-top: 14px;">
-      <button class="btn btn-wide" data-scan onclick="openTeacherMode()" style="background: var(--purple-soft); border-color: var(--purple); min-height: 64px;">
-        <div class="icon-circle" style="background: var(--purple); color: #FFF;">📊</div>
-        <div class="btn-text">
-          <span class="btn-label" style="color: var(--purple);">せんせい モード</span>
-          <span class="btn-sub">がくしゅうログ・CSV しゅつりょく</span>
-        </div>
       </button>
     </div>
   </div>
@@ -1801,7 +1793,7 @@
         </div>
         <button class="toggle" id="toggle-scan" data-scan onclick="toggle('switchScan')">OFF</button>
       </div>
-      <div class="setting-row">
+      <div class="setting-row" id="scan-speed-row">
         <div>
           <div class="label-main">スキャンの はやさ</div>
           <div class="label-sub" id="scan-speed-label">いまは：ふつう（1.8びょう）</div>
@@ -1812,6 +1804,26 @@
           <button class="size-btn" data-scan onclick="setScanSpeed(1200)">はやい</button>
         </div>
       </div>
+      <div class="setting-row" id="pw-change-row">
+        <div>
+          <div class="label-main">パスワードを かえる</div>
+          <div class="label-sub">せんせい・ほごしゃ むけの パスワードを かえる</div>
+        </div>
+        <button class="btn btn-sm" id="pwChangeToggle" data-scan onclick="togglePwChange()" aria-expanded="false" aria-controls="pwChangeForm" style="min-width: 160px; min-height: 48px;">🔐 パスワードを かえる</button>
+        <div id="pwChangeForm" hidden style="flex-basis: 100%;">
+          <input type="password" id="pwChangeCurrent" class="password-input" placeholder="いまの パスワード" autocomplete="off" aria-label="いまの パスワード">
+          <input type="password" id="pwChangeNew" class="password-input" placeholder="あたらしい パスワード" autocomplete="off" aria-label="あたらしい パスワード">
+          <input type="password" id="pwChangeNew2" class="password-input" placeholder="もういちど あたらしい パスワード" autocomplete="off" aria-label="もういちど あたらしい パスワード">
+          <div style="display: flex; gap: 10px; margin-top: 14px; justify-content: center; flex-wrap: wrap;">
+            <button class="btn btn-sm" id="pwChangeSubmit" data-scan onclick="submitPwChange()" style="min-width: 120px; background: var(--accent); color: #FFF; border-color: var(--accent);">かえる</button>
+            <button class="btn btn-sm" id="pwChangeCancel" data-scan onclick="cancelPwChange()" style="min-width: 120px;">やめる</button>
+          </div>
+        </div>
+        <p id="pwChangeMsg" role="status" style="flex-basis: 100%; margin: 0; text-align: center; font-weight: 700; min-height: 20px;"></p>
+      </div>
+      <div class="setting-row" id="record-entry-row">
+        <button class="btn btn-wide" id="recordViewBtn" data-scan onclick="openTeacherMode()" style="width: 100%; min-height: 56px; background: var(--purple-soft); border-color: var(--purple); color: var(--purple); font-weight: 700;">📋 この教材の きろく</button>
+      </div>
     </div>
     <p style="text-align: center; color: var(--ink-soft); font-size: 0.9em; margin-top: 16px;">
       せっては ほぞんされます
@@ -1821,8 +1833,8 @@
   <!-- 先生モード:パスワード入力 -->
   <div class="screen" id="screen-teacher-auth">
     <div class="title-bar">
-      <button class="icon-btn" onclick="nav('home')" aria-label="ホームへ">←</button>
-      <h2>せんせい モード</h2>
+      <button class="icon-btn" id="authBackBtn" data-scan onclick="backToSettings()" aria-label="せっていへ もどる">←</button>
+      <h2 id="authTitle">この教材の きろく</h2>
       <div class="title-right">
         <button class="icon-btn" onclick="toggleFullscreen()" aria-label="全画面">⛶</button>
       </div>
@@ -1830,26 +1842,34 @@
     <div class="card soft">
       <h3 style="margin-top: 0;">🔒 パスワードを 入力してください</h3>
       <p style="margin: 0 0 8px; font-size: 0.95em;">学習ログの閲覧・CSV出力は、先生・保護者向けの機能です。</p>
-      <p style="margin: 0 0 12px; font-size: 0.85em; color: var(--ink-soft);">
-        はじめてお使いの場合、お好きなパスワードを設定してください。
-      </p>
-      <input type="password" id="teacher-password" class="password-input" placeholder="パスワードを入力" autocomplete="off">
-      <div style="display: flex; gap: 10px; margin-top: 14px; justify-content: center; flex-wrap: wrap;">
-        <button class="btn btn-sm" onclick="checkTeacherPassword()" style="min-width: 140px; background: var(--accent); color: #FFF; border-color: var(--accent);">ログイン</button>
-        <button class="btn btn-sm" onclick="resetTeacherPassword()" style="min-width: 140px;">パスワードを 変更</button>
+      <div id="teacher-login-area">
+        <input type="password" id="teacher-password" class="password-input" placeholder="パスワードを入力" autocomplete="off" aria-label="パスワード">
+        <div style="display: flex; gap: 10px; margin-top: 14px; justify-content: center; flex-wrap: wrap;">
+          <button class="btn btn-sm" id="teacherLoginBtn" data-scan onclick="checkTeacherPassword()" style="min-width: 140px; background: var(--accent); color: #FFF; border-color: var(--accent);">ログイン</button>
+        </div>
       </div>
-      <p id="teacher-auth-msg" style="text-align: center; margin-top: 12px; color: var(--warning); font-weight: 700; min-height: 20px;"></p>
+      <div id="teacher-setup-area" hidden>
+        <p style="margin: 0 0 12px; font-size: 0.85em; color: var(--ink-soft);">
+          はじめてお使いの場合、お好きなパスワードを 2回 入力して 設定してください。
+        </p>
+        <input type="password" id="teacher-setup-new" class="password-input" placeholder="あたらしい パスワード" autocomplete="off" aria-label="あたらしい パスワード">
+        <input type="password" id="teacher-setup-new2" class="password-input" placeholder="もういちど" autocomplete="off" aria-label="もういちど">
+        <div style="display: flex; gap: 10px; margin-top: 14px; justify-content: center; flex-wrap: wrap;">
+          <button class="btn btn-sm" id="teacherSetupBtn" data-scan onclick="setupTeacherPasswordUI()" style="min-width: 180px; background: var(--accent); color: #FFF; border-color: var(--accent);">パスワードを 設定する</button>
+        </div>
+      </div>
+      <p id="teacher-auth-msg" role="status" style="text-align: center; margin-top: 12px; color: var(--warning); font-weight: 700; min-height: 20px;"></p>
     </div>
     <div class="supporter-note">
       <strong>💡 ご注意</strong>
-      パスワードは このブラウザにのみ 保存されます。忘れた場合は「パスワードを変更」から 再設定できます。お子さんの誤操作を防ぐための 簡易ロックです。
+      パスワードは このブラウザにのみ 保存されます。パスワードを かえるときは、せっていの「パスワードを かえる」から 行います。お子さんの誤操作を防ぐための 簡易ロックです。
     </div>
   </div>
 
   <!-- 先生モード:ログ表示 -->
   <div class="screen" id="screen-teacher">
     <div class="title-bar">
-      <button class="icon-btn" onclick="nav('home')" aria-label="ホームへ">←</button>
+      <button class="icon-btn" id="teacherBackBtn" data-scan onclick="backToSettings()" aria-label="せっていへ もどる">←</button>
       <h2>学習ログ</h2>
       <div class="title-right">
         <button class="icon-btn" onclick="toggleFullscreen()" aria-label="全画面">⛶</button>
@@ -2258,63 +2278,141 @@ function donomanaRecordFormatTracingLevel(level) {
   }
 
   // 教師モード パスワード
+  // 記録の入口は設定画面の「📋 この教材の きろく」。記録画面(screen-teacher)へ進めるのは
+  // パスワードの照合が合ったとき(または初回設定が完了したとき)だけで、画面を離れるたびに
+  // 再ロックされる(teacherUnlocked は nav() が screen-teacher 以外へ移るたびに false に戻る)。
+  // パスワードの変更は設定画面の「パスワードを かえる」(今のパスワード + 新しい2回)だけ。
+  // 忘れた場合の救済(リセット)は作らない。値は画面・記録・CSVへ出さない。
+  let teacherUnlocked = false;
+  const AUTH_MISMATCH_NEW = 'あたらしい パスワードが ちがいます。もういちど 入力してください';
   function getTeacherPassword() {
     try { return localStorage.getItem('teacherPwd') || ''; } catch(e) { return ''; }
   }
   function setTeacherPassword(p) {
-    try { localStorage.setItem('teacherPwd', p); } catch(e) {}
+    try { localStorage.setItem('teacherPwd', p); return true; } catch(e) { return false; }
+  }
+  function authMsg(text, kind) {
+    const msg = document.getElementById('teacher-auth-msg');
+    if (!msg) return;
+    msg.style.color = kind === 'ok' ? 'var(--success)' : (kind === 'soft' ? 'var(--ink-soft)' : 'var(--warning)');
+    msg.textContent = text || '';
+  }
+  function clearAuthInputs() {
+    ['teacher-password', 'teacher-setup-new', 'teacher-setup-new2'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+  }
+  function showAuthMode() {
+    const hasPwd = !!getTeacherPassword();
+    const login = document.getElementById('teacher-login-area');
+    const setup = document.getElementById('teacher-setup-area');
+    if (login) login.hidden = !hasPwd;
+    if (setup) setup.hidden = hasPwd;
+    return hasPwd;
   }
   function openTeacherMode() {
     nav('teacher-auth');
+    clearAuthInputs();
+    const hasPwd = showAuthMode();
+    authMsg(hasPwd ? '' : '※ はじめてです。お好きなパスワードを 2回 入力して 設定してください', 'soft');
     setTimeout(() => {
-      const input = document.getElementById('teacher-password');
+      const input = document.getElementById(hasPwd ? 'teacher-password' : 'teacher-setup-new');
       if (input) input.focus();
-      const msg = document.getElementById('teacher-auth-msg');
-      if (msg) {
-        const pwd = getTeacherPassword();
-        msg.style.color = 'var(--ink-soft)';
-        msg.textContent = pwd ? '' : '※ 初回起動です。お好きなパスワードを入力して ログインしてください（自動で設定されます）';
-      }
     }, 100);
+  }
+  function backToSettings() {
+    nav('settings');
+    const btn = document.getElementById('recordViewBtn');
+    if (btn) btn.focus();
   }
   function checkTeacherPassword() {
     const input = document.getElementById('teacher-password');
-    const msg = document.getElementById('teacher-auth-msg');
     const entered = input.value;
-    if (!entered) {
-      msg.style.color = 'var(--warning)';
-      msg.textContent = 'パスワードを 入力してください';
-      return;
-    }
     const stored = getTeacherPassword();
-    if (!stored) {
-      // 初回設定
-      setTeacherPassword(entered);
-      input.value = '';
-      msg.style.color = 'var(--success)';
-      msg.textContent = 'パスワードを 設定しました';
-      setTimeout(() => nav('teacher'), 600);
-      return;
-    }
+    if (!stored) { clearAuthInputs(); showAuthMode(); authMsg('まだ パスワードが ありません。あたらしい パスワードを 設定してください', 'soft'); return; }
+    if (!entered) { authMsg('パスワードを 入力してください'); return; }
     if (entered === stored) {
       input.value = '';
-      msg.textContent = '';
+      authMsg('');
+      teacherUnlocked = true;
       nav('teacher');
     } else {
-      msg.style.color = 'var(--warning)';
-      msg.textContent = 'パスワードが ちがいます';
+      authMsg('パスワードが ちがいます');
     }
   }
-  function resetTeacherPassword() {
-    if (!confirm('パスワードを リセットしますか？\n(ログ自体は 消えません)')) return;
-    try { localStorage.removeItem('teacherPwd'); } catch(e) {}
-    const msg = document.getElementById('teacher-auth-msg');
-    const input = document.getElementById('teacher-password');
-    if (input) input.value = '';
-    if (msg) {
-      msg.style.color = 'var(--success)';
-      msg.textContent = 'リセットしました。新しいパスワードを 入力して ログインしてください';
+  function setupTeacherPasswordUI() {
+    const n1 = document.getElementById('teacher-setup-new').value;
+    const n2 = document.getElementById('teacher-setup-new2').value;
+    if (getTeacherPassword()) { clearAuthInputs(); showAuthMode(); authMsg(''); return; }
+    if (!n1 || !n2) { authMsg('パスワードを 入力してください'); return; }
+    if (n1 !== n2) { authMsg(AUTH_MISMATCH_NEW); return; }
+    if (!setTeacherPassword(n1)) { authMsg('パスワードを ほぞん できませんでした'); return; }
+    clearAuthInputs();
+    authMsg('パスワードを 設定しました', 'ok');
+    setTimeout(() => {
+      if (state.screen !== 'teacher-auth') return;
+      teacherUnlocked = true;
+      authMsg('');
+      nav('teacher');
+    }, 600);
+  }
+
+  // ==== 設定: パスワードを かえる ====
+  function pwChangeMsg(text, kind) {
+    const msg = document.getElementById('pwChangeMsg');
+    if (!msg) return;
+    msg.style.color = kind === 'ok' ? 'var(--success)' : 'var(--warning)';
+    msg.textContent = text || '';
+  }
+  function collapsePwChange() {
+    ['pwChangeCurrent', 'pwChangeNew', 'pwChangeNew2'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const form = document.getElementById('pwChangeForm');
+    const tg = document.getElementById('pwChangeToggle');
+    if (form) form.hidden = true;
+    if (tg) tg.setAttribute('aria-expanded', 'false');
+  }
+  function togglePwChange() {
+    const form = document.getElementById('pwChangeForm');
+    const tg = document.getElementById('pwChangeToggle');
+    if (!form) return;
+    if (form.hidden) {
+      collapsePwChange();
+      pwChangeMsg('');
+      form.hidden = false;
+      if (tg) tg.setAttribute('aria-expanded', 'true');
+      if (state.settings.switchScan) setTimeout(startScan, 50);
+      const first = document.getElementById('pwChangeCurrent');
+      if (first) first.focus();
+    } else {
+      cancelPwChange();
     }
+  }
+  function cancelPwChange() {
+    collapsePwChange();
+    pwChangeMsg('');
+    const tg = document.getElementById('pwChangeToggle');
+    if (tg) tg.focus();
+    if (state.settings.switchScan) setTimeout(startScan, 50);
+  }
+  function submitPwChange() {
+    const cur = document.getElementById('pwChangeCurrent').value;
+    const n1 = document.getElementById('pwChangeNew').value;
+    const n2 = document.getElementById('pwChangeNew2').value;
+    const stored = getTeacherPassword();
+    if (!stored) { pwChangeMsg('まだ パスワードが ありません。「この教材の きろく」から さいしょに 設定してください'); return; }
+    if (cur !== stored) { pwChangeMsg('パスワードが ちがいます'); return; }
+    if (!n1 || !n2) { pwChangeMsg('あたらしい パスワードを 入力してください'); return; }
+    if (n1 !== n2) { pwChangeMsg(AUTH_MISMATCH_NEW); return; }
+    if (!setTeacherPassword(n1)) { pwChangeMsg('パスワードを ほぞん できませんでした'); return; }
+    collapsePwChange();
+    pwChangeMsg('パスワードを かえました', 'ok');
+    const tg = document.getElementById('pwChangeToggle');
+    if (tg) tg.focus();
+    if (state.settings.switchScan) setTimeout(startScan, 50);
   }
 
   // ==== Fullscreen ====
@@ -2453,7 +2551,7 @@ function donomanaRecordFormatTracingLevel(level) {
     state.settings.scanSpeed = ms;
     saveSettings();
     applySettings();
-    document.querySelectorAll('.setting-row:last-child .size-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#scan-speed-row .size-btn').forEach(b => b.classList.remove('active'));
     event && event.target && event.target.classList.add('active');
     if (state.settings.switchScan) startScan();
   }
@@ -2474,6 +2572,12 @@ function donomanaRecordFormatTracingLevel(level) {
 
   // ==== Navigation ====
   function nav(screen) {
+    // 記録画面へ入れるのはパスワードの照合が合ったとき(teacherUnlocked)だけ。
+    if (screen === 'teacher' && !teacherUnlocked) screen = 'settings';
+    if (screen !== 'teacher') teacherUnlocked = false;
+    // 設定を離れたら「パスワードを かえる」の入力は捨てる。パスワード画面を離れたら入力欄を空にする。
+    if (screen !== 'settings') { collapsePwChange(); pwChangeMsg(''); }
+    if (screen !== 'teacher-auth') { clearAuthInputs(); authMsg(''); }
     state.screen = screen;
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = document.getElementById('screen-' + screen);
@@ -3072,17 +3176,21 @@ function donomanaRecordFormatTracingLevel(level) {
   window.toggleFullscreen = toggleFullscreen;
   window.openTeacherMode = openTeacherMode;
   window.checkTeacherPassword = checkTeacherPassword;
-  window.resetTeacherPassword = resetTeacherPassword;
+  window.setupTeacherPasswordUI = setupTeacherPasswordUI;
+  window.backToSettings = backToSettings;
+  window.togglePwChange = togglePwChange;
+  window.cancelPwChange = cancelPwChange;
+  window.submitPwChange = submitPwChange;
   window.filterLog = filterLog;
   window.exportLogCSV = exportLogCSV;
   window.clearAllLogs = clearAllLogs;
 
   // パスワード入力で Enter キー
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'teacher-password') {
-      e.preventDefault();
-      checkTeacherPassword();
-    }
+    const id = e.key === 'Enter' && document.activeElement ? document.activeElement.id : '';
+    if (id === 'teacher-password') { e.preventDefault(); checkTeacherPassword(); }
+    else if (id === 'teacher-setup-new' || id === 'teacher-setup-new2') { e.preventDefault(); setupTeacherPasswordUI(); }
+    else if (id === 'pwChangeCurrent' || id === 'pwChangeNew' || id === 'pwChangeNew2') { e.preventDefault(); submitPwChange(); }
   });
 </script>
 <script>
