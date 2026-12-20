@@ -123,7 +123,14 @@
       else if (ev.shiftKey && act === first) { ev.preventDefault(); last.focus(); }
       else if (!ev.shiftKey && act === last) { ev.preventDefault(); first.focus(); }
     }, true);
+    // 記録の鍵(第1段階): 鍵がある端末では、CSV保存の前に「きろくの あんしょうばんごう」を聞く。
+    // 鍵がない端末・解錠中の記録画面では、今までどおりそのまま保存する。
     csv.addEventListener('click', function () {
+      var lock = root.donomanaRecordLock;
+      if (lock && lock.isLocked()) { lock.guard({ keep: false }, saveCsv); return; }
+      saveCsv();
+    });
+    function saveCsv() {
       var text = root.donomanaRecordBuildCsv(mod.buildDetailCsvRows(readLog()));
       var blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
       var url = URL.createObjectURL(blob);
@@ -132,7 +139,7 @@
       a.href = url; a.download = (opts.csvPrefix || 'kiroku') + '-' + now.getFullYear() + p(now.getMonth() + 1) + p(now.getDate()) + '_' + p(now.getHours()) + p(now.getMinutes()) + '.csv';
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    });
+    }
     var inst = { open: open, close: shut, render: render };
     lastMounted = inst;
     return inst;

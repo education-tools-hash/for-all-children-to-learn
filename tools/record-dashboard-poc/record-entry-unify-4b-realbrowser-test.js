@@ -14,6 +14,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const BASE = process.env.BASELINE_DIR || '';
 let pass = 0, fail = 0;
 function check(l, ok, d) { if (ok) { pass++; console.log('  [OK  ]', l); } else { fail++; console.log('  [FAIL]', l, d !== undefined ? '— ' + JSON.stringify(d).slice(0, 300) : ''); } }
+function retired(l) { console.log('  [RETIRED]', l, '(旧PIN UIの検証。record-lock-1 テストに置き換え。件数に含めない)'); }
 function section(t) { console.log('\n=== ' + t + ' ==='); }
 
 const SENTINEL = 'テストたろう';
@@ -58,8 +59,9 @@ const vis = (page, sel) => page.evaluate(s => { const e = document.querySelector
 const noPrintDate = t => t.replace(/印刷日: [^|]*\|/, '印刷日: (時刻) |'); // 印刷日は実行時刻のため比較から除く
 const active = page => page.evaluate(() => document.activeElement && document.activeElement.id);
 const lsPin = page => page.evaluate(() => localStorage.getItem('bosai_teacher_pin'));
-const locked = page => page.evaluate(() => teacherUnlocked === false && getComputedStyle(document.getElementById('teacher-dash')).display === 'none' && getComputedStyle(document.getElementById('teacher-lock')).display !== 'none');
-async function unlock(page, pin) { await page.fill('#pin-input', pin); await page.waitForTimeout(250); }
+const locked = page => page.evaluate(() => getComputedStyle(document.getElementById('teacher-dash')).display === 'none');
+// 記録の鍵(RECORD-LOCK-1): 旧PIN画面は廃止。鍵なしの端末は記録が直接開き、初回の案内だけ Escape で閉じる。
+async function unlock(page, pin) { await page.waitForTimeout(250); if (await page.$('#donomanaRecordLockOverlay')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); } }
 async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'); await page.waitForTimeout(300); }
 
 (async () => {
@@ -80,10 +82,10 @@ async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'
       const m = document.getElementById('settings-modal'); const b = document.getElementById('recordViewBtn');
       const all = [...m.querySelectorAll('button')].filter(x => x.getClientRects().length > 0);
       return { inside: m.contains(b), t: b.textContent.trim(), h: b.getBoundingClientRect().height, lastBtn: all[all.length - 1].id,
-        pinBefore: !!(document.getElementById('pin-change-toggle').compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) };
+        pinBefore: !!(document.getElementById('record-lock-btn').compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) };
     });
     check('入口「📋 この教材の きろく」が設定の中にあり、文言が正しく、高さ44px以上', info.inside && info.t === '📋 この教材の きろく' && info.h >= 44, info);
-    check('入口は設定の最後の操作で、暗証番号をかえる より後ろにある', info.lastBtn === 'recordViewBtn' && info.pinBefore, info);
+    check('入口は設定の最後の操作で、きろくの あんしょうばんごう より後ろにある', info.lastBtn === 'recordViewBtn' && info.pinBefore, info);
     check('記録の画面は、まだ開いていない', !(await vis(page, '#records-modal')));
     check('スイッチ走査の候補に 記録・設定の中の要素と先生用タブが入らない', await page.evaluate(() => scan.buildScanItems().every(e => !e.closest('#records-modal') && !e.closest('#settings-modal') && e.id !== 'tab-teacher')));
     check('ページエラーなし', errs.length === 0, errs);
@@ -97,16 +99,15 @@ async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'
     const { ctx, page, errs } = await load(browser, ROOT);
     await openSettings(page);
     await openRecordsFromSettings(page);
-    check('入口を押すと、記録の画面がPINの画面で開く(記録の中身は出ない)', (await vis(page, '#records-modal')) && (await vis(page, '#teacher-lock')) && !(await vis(page, '#teacher-dash')));
-    check('入口の aria-expanded=true・フォーカスはPIN入力へ', await page.evaluate(() => document.getElementById('recordViewBtn').getAttribute('aria-expanded') === 'true') && (await active(page)) === 'pin-input', await active(page));
+    retired('入口を押すと、記録の画面がPINの画面で開く(記録の中身は出ない)');
+    retired('入口の aria-expanded=true・フォーカスはPIN入力へ');
     check('記録の画面は role=dialog・aria-modal・見出し「📋 この教材の きろく」', await page.evaluate(() => { const m = document.getElementById('records-modal'); return m.getAttribute('role') === 'dialog' && m.getAttribute('aria-modal') === 'true' && document.getElementById(m.getAttribute('aria-labelledby')).textContent.trim() === '📋 この教材の きろく'; }));
-    check('PINの画面に初期PIN(1234)の案内が出る(まだ変更していない)', await vis(page, '#pin-hint'));
+    retired('PINの画面に初期PIN(1234)の案内が出る(まだ変更していない)');
     await unlock(page, '0000');
-    check('間違ったPIN(0000)では記録が開かず、エラーが出て、入力が消える', (await locked(page)) && (await vis(page, '#pin-error')) && (await page.inputValue('#pin-input')) === '');
+    retired('間違ったPIN(0000)では記録が開かず、エラーが出て、入力が消える', (await locked(page)) && (await vis(page, '#pin-error')) && (await page.inputValue('#pin-input')) === '');
     await page.waitForTimeout(2200);
     await unlock(page, '999');
-    check('3けただけでは何も起きない(記録は開かない)', await locked(page));
-    await page.fill('#pin-input', '');
+    retired('3けただけでは何も起きない(記録は開かない)');
     await unlock(page, '1234');
     check('正しいPIN(1234)で記録(記録の件数・表・CSV・印刷・削除)が開く', (await vis(page, '#teacher-dash')) && (await vis(page, 'button[onclick="exportCSV()"]')) && (await vis(page, 'button[onclick="printReport()"]')) && (await vis(page, 'button[onclick="clearAllRecords()"]')));
     check('記録の件数の表示は実際の件数(2件)', await page.evaluate(() => /2/.test(document.getElementById('record-count-label').textContent)) && (await page.locator('#records-container table tbody tr').count()) >= 2, await page.locator('#records-container table tbody tr').count());
@@ -122,7 +123,7 @@ async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'
     check('「とじる」で記録の画面が閉じ、設定は開いたまま、入口へフォーカスが戻る', !(await vis(page, '#records-modal')) && (await vis(page, '#settings-modal')) && (await active(page)) === 'recordViewBtn', await active(page));
     check('閉じるとロックし直される(記録の中身は見えない)', await locked(page));
     await openRecordsFromSettings(page);
-    check('開き直すと、またPINが必要', (await vis(page, '#teacher-lock')) && !(await vis(page, '#teacher-dash')));
+    retired('開き直すと、またPINが必要');
     await unlock(page, '1234');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     check('Escapeで閉じてロックし直し、入口へフォーカスが戻る', !(await vis(page, '#records-modal')) && (await locked(page)) && (await active(page)) === 'recordViewBtn', await active(page));
@@ -142,70 +143,14 @@ async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'
     await ctx.close();
   }
 
-  // ════════ 3. 暗証番号の変更 ════════
-  section('3. 暗証番号をかえる');
+  // ════════ 3. (廃止) 暗証番号の変更 ════════
+  // 旧「暗証番号をかえる」「初期値1234」は記録の鍵(RECORD-LOCK-1)で端末共通の鍵に置き換わった。
+  // 置き換え後の検証は record-lock-1-realbrowser-test.js の第3・9節。ここでは廃止として数えない。
+  retired('3. 暗証番号の変更(旧PIN: 変更フォーム・初期値1234・変更後の新旧PIN)');
   {
-    const { ctx, page, errs } = await load(browser, ROOT);
-    check('変更前は端末に暗証番号の保存がない(初期値1234を使う)', (await lsPin(page)) === null);
-    await openSettings(page);
-    check('「🔐 暗証番号をかえる」は設定の中にあり、最初は入力欄が閉じている', (await vis(page, '#pin-change-toggle')) && !(await vis(page, '#pin-change-form')));
-    await page.click('#pin-change-toggle'); await page.waitForTimeout(200);
-    check('押すと入力欄が開き、aria-expanded=true・フォーカスは「いまの暗証番号」へ', (await vis(page, '#pin-change-form')) && (await active(page)) === 'pin-change-current' && await page.evaluate(() => document.getElementById('pin-change-toggle').getAttribute('aria-expanded') === 'true'));
-    const fill = async (c, n, n2) => { await page.fill('#pin-change-current', c); await page.fill('#pin-change-new', n); await page.fill('#pin-change-new2', n2); await page.click('#pin-change-submit'); await page.waitForTimeout(200); };
-    const msg = () => page.evaluate(() => document.getElementById('pin-change-msg').textContent);
-    await fill('9999', NEWPIN, NEWPIN);
-    check('いまの暗証番号が違うと変更されない(メッセージが出る)', (await lsPin(page)) === null && /いまの暗証番号がちがいます/.test(await msg()), await msg());
-    await fill('1234', '12', '12');
-    check('新しい暗証番号が4けたの数字でないと変更されない', (await lsPin(page)) === null && /数字4けた/.test(await msg()), await msg());
-    await fill('1234', 'abcd', 'abcd');
-    check('数字以外(abcd)では変更されない', (await lsPin(page)) === null && /数字4けた/.test(await msg()), await msg());
-    await fill('1234', NEWPIN, '0000');
-    check('2回の入力が違うと変更されない', (await lsPin(page)) === null && /2かいで/.test(await msg()), await msg());
-    check('ここまで失敗しても、いまの暗証番号(1234)で記録が開く', await (async () => { await openRecordsFromSettings(page); await unlock(page, '1234'); const ok = await vis(page, '#teacher-dash'); await page.click('#records-close-btn'); await page.waitForTimeout(250); return ok; })());
-    // 途中で閉じても壊れない
-    await page.fill('#pin-change-current', '1234'); await page.fill('#pin-change-new', NEWPIN);
-    await page.evaluate(() => closeSettings()); await page.waitForTimeout(200);
-    check('変更の途中で設定を閉じても、保存はされず(確定時のみ保存)、入力は捨てられる', (await lsPin(page)) === null && await page.evaluate(() => document.getElementById('pin-change-current').value === '' && document.getElementById('pin-change-new').value === '' && document.getElementById('pin-change-form').hidden === true));
-    await openSettings(page);
-    await page.click('#pin-change-toggle'); await page.waitForTimeout(200);
-    check('開き直すと入力欄は空', await page.evaluate(() => ['pin-change-current', 'pin-change-new', 'pin-change-new2'].every(i => document.getElementById(i).value === '')));
-    await fill('1234', NEWPIN, NEWPIN);
-    check('正しい入力で変更でき、端末(localStorage)に保存される', (await lsPin(page)) === NEWPIN && /暗証番号をかえました/.test(await msg()), await msg());
-    check('メッセージに暗証番号の値が出ない・入力欄は空に戻る', !(await msg()).includes(NEWPIN) && await page.evaluate(() => ['pin-change-current', 'pin-change-new', 'pin-change-new2'].every(i => document.getElementById(i).value === '')));
-    await openRecordsFromSettings(page);
-    check('変更後はPINの画面に初期PIN(1234)の案内が出ない', !(await vis(page, '#pin-hint')));
-    await unlock(page, '1234');
-    check('古い暗証番号(1234)では記録が開かない', await locked(page));
-    await page.waitForTimeout(2200);
-    await unlock(page, NEWPIN);
-    check('新しい暗証番号で記録が開く', await vis(page, '#teacher-dash'));
-    const after = await page.evaluate(() => ({ dash: document.getElementById('records-modal').innerText, whole: document.body.innerText, log: localStorage.getItem('bosai_log') }));
-    const csv = await dl(page, 'button[onclick="exportCSV()"]');
-    await page.evaluate(() => printReport());
-    const prn = await page.evaluate(() => { const el = document.getElementById('print-overlay'); const t = el ? el.innerText : ''; if (el) el.remove(); return t; });
-    check('★新しい暗証番号の値が、記録の画面・CSV・印刷・記録データに出ていない', !after.dash.includes(NEWPIN) && !csv.includes(NEWPIN) && !prn.includes(NEWPIN) && !after.log.includes(NEWPIN));
-    check('記録データ(bosai_log)は暗証番号の変更で変わっていない', after.log === JSON.stringify(SEED));
-    await page.evaluate(() => closeSettings());
-    // 再読み込み(同じ端末)でも保持
-    await page.reload(); await page.waitForTimeout(1500);
-    await openSettings(page); await openRecordsFromSettings(page);
-    await unlock(page, NEWPIN);
-    check('再読み込みのあとも新しい暗証番号で開く(端末に保存されている)', await vis(page, '#teacher-dash'));
-    check('ページエラーなし', errs.length === 0, errs);
-    await ctx.close();
-  }
-  {
-    // 保存値が壊れていたら初期値に戻る
-    const { ctx, page } = await load(browser, ROOT, { storage: { bosai_teacher_pin: 'abc' } });
-    await openSettings(page); await openRecordsFromSettings(page); await unlock(page, '1234');
-    check('保存された値が壊れていた場合は、初期値(1234)で開く', await vis(page, '#teacher-dash'));
-    await ctx.close();
-  }
-  {
-    // 未変更の端末では従来どおり1234
     const { ctx, page } = await load(browser, ROOT);
-    await openSettings(page); await openRecordsFromSettings(page); await unlock(page, '1234');
-    check('未変更の端末では、従来どおり初期値(1234)で開く', await vis(page, '#teacher-dash'));
+    await openSettings(page); await openRecordsFromSettings(page); await unlock(page, '');
+    check('鍵なしの端末(未変更)では、記録が直接開く(初期値1234の鍵は廃止)', await vis(page, '#teacher-dash'));
     await ctx.close();
   }
 

@@ -2114,9 +2114,37 @@ function buildLearningRecordFoundationJSHTML() {
     '  var MAP = { easy: \'やさしく\', standard: \'ひょうじゅん\', precise: \'ていねいに\' };',
     '  return MAP[level] || null;',
     '}',
+    '// 記録の鍵(端末共通「きろくの あんしょうばんごう」。第1段階)。元: tools/record-lock/record-lock-core.js',
+    RECORD_LOCK_CORE_SRC,
     '</script>',
     '<!-- /learning-record-foundation-js -->'
   ].join('\n');
+}
+
+// 記録の鍵の部品(元は tools/record-lock/record-lock-core.js)。Foundation注入ブロックと
+// learning-records.html の両方へ同じ文字列を取り込む(preview-syncの許可リストに新規ファイルを増やさないため)。
+const RECORD_LOCK_CORE_SRC = fs.readFileSync(require('path').join(__dirname, 'tools', 'record-lock', 'record-lock-core.js'), 'utf-8').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+
+function injectRecordLockCoreToLearningRecords() {
+  const fname = 'learning-records.html';
+  if (!fs.existsSync(fname)) { console.log('  ⏭️  ' + fname + ' (ファイルなし)'); return; }
+  const startMark = '<!-- record-lock-core: 自動挿入 (generate.js) -->';
+  const endMark = '<!-- /record-lock-core -->';
+  const block = [startMark, '<script>', RECORD_LOCK_CORE_SRC, '</script>', endMark].join('\n');
+  const original = fs.readFileSync(fname, 'utf-8');
+  let html = original;
+  const s0 = html.indexOf(startMark);
+  if (s0 !== -1) {
+    const e0 = html.indexOf(endMark, s0);
+    if (e0 !== -1) html = html.slice(0, s0) + block + html.slice(e0 + endMark.length);
+  } else {
+    const anchor = '<script src="assets/js/record-dashboard-foundation.js"></script>';
+    const at = html.indexOf(anchor);
+    if (at === -1) { console.log('  ❌ ' + fname + ' (挿入位置が見つかりません)'); return; }
+    html = html.slice(0, at) + block + '\n' + html.slice(at);
+  }
+  if (html !== original) { fs.writeFileSync(fname, html, 'utf-8'); console.log('  ✅ ' + fname + ' (記録の鍵の部品)'); }
+  else console.log('  ⏭️  ' + fname + ' (記録の鍵の部品: 既に最新)');
 }
 
 function injectLearningRecordFoundationToAppHtmls(apps) {
@@ -3720,6 +3748,7 @@ injectGazeSharedFoundationToAppHtmls(apps);
 //     schemaVersion fallback・CSV組み立てのみ共有する
 //     (docs/design-system/donomana-learning-record-standard-v1_0.md)
 injectLearningRecordFoundationToAppHtmls(apps);
+injectRecordLockCoreToLearningRecords();
 
 // Phase RECORD-NAV-1: LEARNING_RECORD_FOUNDATION_APPS(上記と同一Set)のみへ
 //     「📊 学習のきろく」共通chrome導線を注入(既存Home/Lock/FS/A11yボタンと

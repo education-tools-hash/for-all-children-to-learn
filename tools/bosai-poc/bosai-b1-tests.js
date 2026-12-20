@@ -204,7 +204,7 @@ async function sceneModel(page) {
   });
   await page.reload();
   // 束4b: 記録の入口は設定の中(openSettings → openRecords)。PINの画面を経て開く
-  await page.evaluate(() => { openSettings(); openRecords(); document.getElementById('pin-input').value = '1234'; checkPin(); });
+  await page.evaluate(() => { openSettings(); openRecords(); donomanaRecordLock.close(); /* 記録の鍵(RECORD-LOCK-1): 鍵なしの端末は直接開く。初回の案内だけ閉じる */ });
   const recText = await page.evaluate(() => document.getElementById('records-modal').innerText);
   ok(/5こ中 3こ/.test(recText) && /4こ中 2こ/.test(recText), '古い形の記録を読めて、数(○こ中 ○こ)で表示される');
   ok(!PCT.test(recText), 'きろくの画面に％が無い');

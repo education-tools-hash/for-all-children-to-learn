@@ -200,7 +200,7 @@ const LEGACY_MITSU = { time: TWO_DAYS_AGO_ISO, level: 1, selectedPosition: 'み�
   await bp.locator('#donomanaA11yBtn').click();
   await bp.locator('#donomanaSettingsProxy').click();
   await bp.locator('#recordViewBtn').click();
-  await bp.locator('#pin-input').fill('1234');
+  await bp.waitForTimeout(300); await bp.keyboard.press('Escape'); // 記録の鍵(RECORD-LOCK-1): 鍵なしの端末は直接開く。初回の案内だけ閉じる
   await bp.waitForSelector('#teacher-dash', { state: 'visible' });
   await bp.waitForFunction(() => document.querySelectorAll('button[onclick^="toggleDetail"]').length >= 2);
   const bDetail = await bp.evaluate(() => [...document.querySelectorAll('tr[id^="detail-"]')].map(tr => ({ id: tr.id, text: tr.textContent, html: tr.innerHTML })));
