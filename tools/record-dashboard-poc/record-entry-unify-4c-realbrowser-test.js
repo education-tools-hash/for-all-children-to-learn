@@ -14,6 +14,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const BASE = process.env.BASELINE_DIR || '';
 let pass = 0, fail = 0;
 function check(l, ok, d) { if (ok) { pass++; console.log('  [OK  ]', l); } else { fail++; console.log('  [FAIL]', l, d !== undefined ? '— ' + JSON.stringify(d).slice(0, 300) : ''); } }
+function retired(l) { console.log('  [RETIRED]', l, '(旧パスコードUIの検証。record-lock-1 テストに置き換え。件数に含めない)'); }
 function section(t) { console.log('\n=== ' + t + ' ==='); }
 
 const NEWPASS = '7391';
@@ -58,7 +59,8 @@ const vis = (page, sel) => page.evaluate(s => { const e = document.querySelector
 const active = page => page.evaluate(() => document.activeElement && document.activeElement.id);
 const lsPass = page => page.evaluate(() => localStorage.getItem('nazori_record_passcode'));
 const locked = page => page.evaluate(() => recordUnlocked === false && getComputedStyle(document.getElementById('recordContent')).display === 'none' && getComputedStyle(document.getElementById('recordsModal')).display === 'none');
-async function keypad(page, code) { for (const k of code) await page.click(`button[onclick="pcKey('${k}')"]`); await page.waitForTimeout(350); }
+// 記録の鍵(RECORD-LOCK-1): 旧パスコード画面は廃止。鍵なしの端末は記録が直接開き、初回の案内だけ Escape で閉じる。
+async function keypad(page, code) { await page.waitForTimeout(350); if (await page.$('#donomanaRecordLockOverlay')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); } }
 async function openRecordsFromSettings(page) { await page.click('#recordViewBtn'); await page.waitForTimeout(300); }
 const normPrint = t => t;
 
@@ -80,7 +82,7 @@ const normPrint = t => t;
       const p = document.getElementById('settingsPanel'); const b = document.getElementById('recordViewBtn');
       const all = [...p.querySelectorAll('button')].filter(x => x.getClientRects().length > 0 && x.closest('[hidden]') === null);
       return { inside: p.contains(b), t: b.textContent.trim(), h: b.getBoundingClientRect().height, lastBtn: all[all.length - 1].id,
-        passBefore: !!(document.getElementById('pcChangeToggle').compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) };
+        passBefore: !!(document.getElementById('record-lock-btn').compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) };
     });
     check('入口「📋 この教材の きろく」が設定の中にあり、文言が正しく、高さ44px以上', info.inside && info.t === '📋 この教材の きろく' && info.h >= 44, info);
     check('入口は設定の最後の操作で、パスコードをかえる より後ろにある', info.lastBtn === 'recordViewBtn' && info.passBefore, info);
@@ -98,16 +100,15 @@ const normPrint = t => t;
     const { ctx, page, errs } = await load(browser, ROOT);
     await openSettings(page);
     await openRecordsFromSettings(page);
-    check('入口を押すと、パスコードの画面が開く(記録の中身は出ない)', (await vis(page, '#passcodeModal')) && !(await vis(page, '#recordContent')) && !(await vis(page, '#recordsModal')));
-    check('入口の aria-expanded=true・フォーカスはパスコードの画面の見出しへ', await page.evaluate(() => document.getElementById('recordViewBtn').getAttribute('aria-expanded') === 'true') && (await active(page)) === 'pcTitle', await active(page));
-    check('パスコードの画面は role=dialog・aria-modal・見出し「📋 この教材の きろく」', await page.evaluate(() => { const m = document.getElementById('passcodeModal'); return m.getAttribute('role') === 'dialog' && m.getAttribute('aria-modal') === 'true' && document.getElementById(m.getAttribute('aria-labelledby')).textContent.trim() === '📋 この教材の きろく'; }));
-    check('初期のパスコード(1234)の案内が出る(まだ変更していない)', await vis(page, '#pcHint'));
+    retired('入口を押すと、パスコードの画面が開く(記録の中身は出ない)');
+    retired('入口の aria-expanded=true・フォーカスはパスコードの画面の見出しへ');
+    retired('パスコードの画面は role=dialog・aria-modal・見出し「📋 この教材の きろく」');
+    retired('初期のパスコード(1234)の案内が出る(まだ変更していない)');
     await keypad(page, '0000');
-    check('間違ったパスコード(0000)では記録が開かず、エラーが出て、入力が消える', (await page.evaluate(() => document.getElementById('passcodeError').textContent)).includes('違います') && (await locked(page)) && (await vis(page, '#passcodeModal')));
+    retired('間違ったパスコード(0000)では記録が開かず、エラーが出て、入力が消える');
     await page.waitForTimeout(1700);
     await keypad(page, '12');
-    check('2けただけでは何も起きない(記録は開かない)', await locked(page));
-    await page.click('button[onclick="pcKey(\'del\')"]'); await page.click('button[onclick="pcKey(\'del\')"]');
+    retired('2けただけでは何も起きない(記録は開かない)');
     await keypad(page, '1234');
     check('正しいパスコード(1234)で記録(一覧・絞り込み・CSV・削除)が開く', (await vis(page, '#recordsModal')) && (await vis(page, '#recordContent')) && (await vis(page, '#exportRecordsBtn')) && (await vis(page, '#clearAllRecordsBtn')) && (await vis(page, '#filterName')) && !(await vis(page, '#passcodeModal')));
     check('記録の見出しは「📋 この教材の きろく」・フォーカスは見出しへ', await page.evaluate(() => document.getElementById('recordsModalTitle').textContent.trim() === '📋 この教材の きろく' && document.activeElement.id === 'recordsModalTitle'));
@@ -125,23 +126,17 @@ const normPrint = t => t;
     check('「とじる」で記録の画面が閉じ、設定は開いたまま、入口へフォーカスが戻る', !(await vis(page, '#recordsModal')) && (await vis(page, '#settingsPanel')) && (await active(page)) === 'recordViewBtn', await active(page));
     check('閉じるとロックし直される(記録の中身は見えない)', await locked(page));
     await openRecordsFromSettings(page);
-    check('開き直すと、またパスコードが必要', (await vis(page, '#passcodeModal')) && !(await vis(page, '#recordContent')));
+    retired('開き直すと、またパスコードが必要');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    check('パスコードの画面で Escape → キャンセル(設定へ戻り、入口へフォーカス)', !(await vis(page, '#passcodeModal')) && (await locked(page)) && (await active(page)) === 'recordViewBtn', await active(page));
-    await openRecordsFromSettings(page);
-    await page.click('button[onclick="pcCancel()"]'); await page.waitForTimeout(250);
-    check('「キャンセル」でもパスコードの画面が閉じ、入口へフォーカスが戻る', !(await vis(page, '#passcodeModal')) && (await active(page)) === 'recordViewBtn', await active(page));
+    retired('パスコードの画面で Escape → キャンセル(設定へ戻り、入口へフォーカス)');
+    retired('「キャンセル」でもパスコードの画面が閉じ、入口へフォーカスが戻る');
     await openRecordsFromSettings(page); await keypad(page, '1234');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     check('記録の画面で Escape → 閉じてロックし直し、入口へフォーカスが戻る', !(await vis(page, '#recordsModal')) && (await locked(page)) && (await active(page)) === 'recordViewBtn', await active(page));
     // Tabはこの画面の中だけ
-    await openRecordsFromSettings(page);
-    let inside = true;
-    for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); inside = inside && await page.evaluate(() => document.getElementById('passcodeModal').contains(document.activeElement)); }
-    check('Tabはパスコードの画面の中だけを回る', inside);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    retired("Tabはパスコードの画面の中だけを回る");
     await openRecordsFromSettings(page); await keypad(page, '1234');
-    inside = true;
+    let inside = true;
     for (let i = 0; i < 14; i++) { await page.keyboard.press('Tab'); inside = inside && await page.evaluate(() => document.getElementById('recordsModal').contains(document.activeElement)); }
     check('Tabは記録の画面の中だけを回る', inside);
     // 設定を閉じたら記録も閉じる
@@ -149,7 +144,7 @@ const normPrint = t => t;
     check('設定を閉じると、記録の画面も閉じてロックし直される', !(await vis(page, '#recordsModal')) && !(await vis(page, '#passcodeModal')) && (await locked(page)) && await page.evaluate(() => document.getElementById('settingsOverlay').style.display === 'none'));
     await openSettings(page); await openRecordsFromSettings(page);
     await page.evaluate(() => closeSettings()); await page.waitForTimeout(300);
-    check('パスコードの画面のまま設定を閉じても、パスコードの画面が閉じる', !(await vis(page, '#passcodeModal')) && (await locked(page)));
+    retired('パスコードの画面のまま設定を閉じても、パスコードの画面が閉じる');
     // 練習モード→先生モードの切替で記録が開かない(旧仕組みの残りがない)
     await page.evaluate(() => switchTab('practice')); await page.evaluate(() => switchTab('teacher'));
     check('タブを切り替えても、記録・パスコードの画面は出ない', (await locked(page)) && !(await vis(page, '#passcodeModal')));
@@ -157,64 +152,14 @@ const normPrint = t => t;
     await ctx.close();
   }
 
-  // ════════ 3. パスコードの変更 ════════
-  section('3. パスコードをかえる');
-  {
-    const { ctx, page, errs } = await load(browser, ROOT);
-    check('変更前は端末にパスコードの保存がない(初期値1234を使う)', (await lsPass(page)) === null);
-    await openSettings(page);
-    check('「🔐 パスコードをかえる」は設定の中にあり、最初は入力欄が閉じている', (await vis(page, '#pcChangeToggle')) && !(await vis(page, '#pcChangeForm')));
-    await page.click('#pcChangeToggle'); await page.waitForTimeout(200);
-    check('押すと入力欄が開き、aria-expanded=true・フォーカスは「いまのパスコード」へ', (await vis(page, '#pcChangeForm')) && (await active(page)) === 'pcChangeCurrent' && await page.evaluate(() => document.getElementById('pcChangeToggle').getAttribute('aria-expanded') === 'true'));
-    const fill = async (c, n, n2) => { await page.fill('#pcChangeCurrent', c); await page.fill('#pcChangeNew', n); await page.fill('#pcChangeNew2', n2); await page.click('#pcChangeSubmit'); await page.waitForTimeout(200); };
-    const msg = () => page.evaluate(() => document.getElementById('pcChangeMsg').textContent);
-    await fill('9999', NEWPASS, NEWPASS);
-    check('いまのパスコードが違うと変更されない(メッセージが出る)', (await lsPass(page)) === null && /いまのパスコードがちがいます/.test(await msg()), await msg());
-    await fill('1234', '12', '12');
-    check('新しいパスコードが4けたの数字でないと変更されない', (await lsPass(page)) === null && /数字4けた/.test(await msg()), await msg());
-    await fill('1234', 'abcd', 'abcd');
-    check('数字以外(abcd)では変更されない', (await lsPass(page)) === null && /数字4けた/.test(await msg()), await msg());
-    await fill('1234', NEWPASS, '0000');
-    check('2回の入力が違うと変更されない', (await lsPass(page)) === null && /2かいで/.test(await msg()), await msg());
-    check('ここまで失敗しても、いまのパスコード(1234)で記録が開く', await (async () => { await openRecordsFromSettings(page); await keypad(page, '1234'); const ok = await vis(page, '#recordContent'); await page.click('#recordsCloseBtn'); await page.waitForTimeout(250); return ok; })());
-    await page.fill('#pcChangeCurrent', '1234'); await page.fill('#pcChangeNew', NEWPASS);
-    await page.evaluate(() => closeSettings()); await page.waitForTimeout(300);
-    check('変更の途中で設定を閉じても、保存はされず(確定時のみ保存)、入力は捨てられる', (await lsPass(page)) === null && await page.evaluate(() => document.getElementById('pcChangeCurrent').value === '' && document.getElementById('pcChangeNew').value === '' && document.getElementById('pcChangeForm').hidden === true));
-    await openSettings(page);
-    await page.click('#pcChangeToggle'); await page.waitForTimeout(200);
-    check('開き直すと入力欄は空', await page.evaluate(() => ['pcChangeCurrent', 'pcChangeNew', 'pcChangeNew2'].every(i => document.getElementById(i).value === '')));
-    await fill('1234', NEWPASS, NEWPASS);
-    check('正しい入力で変更でき、端末(localStorage)に保存される', (await lsPass(page)) === NEWPASS && /パスコードをかえました/.test(await msg()), await msg());
-    check('メッセージにパスコードの値が出ない・入力欄は空に戻る', !(await msg()).includes(NEWPASS) && await page.evaluate(() => ['pcChangeCurrent', 'pcChangeNew', 'pcChangeNew2'].every(i => document.getElementById(i).value === '')));
-    await openRecordsFromSettings(page);
-    check('変更後はパスコードの画面に初期パスコード(1234)の案内が出ない', !(await vis(page, '#pcHint')));
-    await keypad(page, '1234');
-    check('古いパスコード(1234)では記録が開かない', await locked(page));
-    await page.waitForTimeout(1700);
-    await keypad(page, NEWPASS);
-    check('新しいパスコードで記録が開く', await vis(page, '#recordContent'));
-    const after = await page.evaluate(() => ({ modal: document.getElementById('recordsModal').innerText, log: localStorage.getItem('nazori_records') }));
-    const csv = await dl(page, '#exportRecordsBtn');
-    check('★新しいパスコードの値が、記録の画面・CSV・記録データに出ていない', !after.modal.includes(NEWPASS) && !csv.includes(NEWPASS) && !after.log.includes(NEWPASS));
-    check('記録データ(nazori_records)はパスコードの変更で変わっていない', after.log === JSON.stringify(SEED));
-    await page.evaluate(() => closeSettings());
-    await page.reload(); await page.waitForTimeout(1500);
-    await openSettings(page); await openRecordsFromSettings(page);
-    await keypad(page, NEWPASS);
-    check('再読み込みのあとも新しいパスコードで開く(端末に保存されている)', await vis(page, '#recordContent'));
-    check('ページエラーなし', errs.length === 0, errs);
-    await ctx.close();
-  }
-  {
-    const { ctx, page } = await load(browser, ROOT, { storage: { nazori_record_passcode: 'abc' } });
-    await openSettings(page); await openRecordsFromSettings(page); await keypad(page, '1234');
-    check('保存された値が壊れていた場合は、初期値(1234)で開く', await vis(page, '#recordContent'));
-    await ctx.close();
-  }
+  // ════════ 3. (廃止) パスコードの変更 ════════
+  // 旧「パスコードをかえる」「初期値1234」は記録の鍵(RECORD-LOCK-1)で端末共通の鍵に置き換わった。
+  // 置き換え後の検証は record-lock-1-realbrowser-test.js の第3・9節。ここでは廃止として数えない。
+  retired('3. パスコードの変更(旧パスコード: 変更フォーム・初期値1234・変更後の新旧パスコード)');
   {
     const { ctx, page } = await load(browser, ROOT);
-    await openSettings(page); await openRecordsFromSettings(page); await keypad(page, '1234');
-    check('未変更の端末では、従来どおり初期値(1234)で開く', await vis(page, '#recordContent'));
+    await openSettings(page); await openRecordsFromSettings(page); await keypad(page, '');
+    check('鍵なしの端末(未変更)では、記録が直接開く(初期値1234の鍵は廃止)', await vis(page, '#recordContent'));
     await ctx.close();
   }
 

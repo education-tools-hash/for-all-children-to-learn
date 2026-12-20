@@ -182,7 +182,7 @@ const MARK_ITEM = 'ひみつSENTINEL商品', MARK_FRIEND = 'ひみつ99', MARK_C
   await np.locator('#donomanaA11yBtn').click();
   await np.locator('#donomanaSettingsProxy').click(); await np.waitForTimeout(500);
   await np.locator('#recordViewBtn').click(); await np.waitForTimeout(300);
-  for (const k of ['1', '2', '3', '4']) await np.locator(`button[onclick="pcKey('${k}')"]`).click();   // 活動記録は初期の暗証番号(1234)で開く
+  await np.waitForTimeout(300); await np.keyboard.press('Escape');   // 記録の鍵(RECORD-LOCK-1): 鍵なしの端末は直接開く。初回の案内だけ閉じる
   await np.waitForTimeout(500);
   const nTxt = await np.evaluate(() => document.getElementById('recordsModal').innerText);
   check('教材内の活動記録は既存仕様のまま(練習した文字が表示される)', nTxt.includes(MARK_CHARS), nTxt.slice(0, 80));
