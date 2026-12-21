@@ -212,12 +212,16 @@
   .sound-btn:hover,.sound-btn:focus-visible{background:var(--timer-bg);border-color:var(--timer-color);outline:3px solid var(--focus-ring);outline-offset:2px;}
   .sound-btn.active{background:var(--timer-bg);border-color:var(--timer-color);box-shadow:0 0 0 2px var(--timer-color);}
   .sound-btn-icon{font-size:1.6em;}
-  .sound-preview-btn{
-    position:absolute;top:6px;right:6px;background:var(--timer-color);color:white;
-    border:none;border-radius:50%;width:22px;height:22px;font-size:12px;
-    cursor:pointer;display:flex;align-items:center;justify-content:center;
+  .sound-btn{min-height:44px;}
+  .sound-hint{margin-top:8px;font-size:calc(.85em * var(--font-scale));color:var(--text-sub);line-height:1.5;}
+  .vol-group{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+  .vol-btn{
+    background:var(--btn-bg);border:2px solid var(--border);border-radius:12px;
+    min-width:44px;min-height:44px;padding:8px 14px;font-family:inherit;font-weight:700;
+    font-size:calc(.9em * var(--font-scale));color:var(--text);cursor:pointer;transition:all .15s;
   }
-  .sound-preview-btn:hover{filter:brightness(1.2);}
+  .vol-btn:hover,.vol-btn:focus-visible{background:var(--timer-bg);border-color:var(--timer-color);outline:3px solid var(--focus-ring);outline-offset:2px;}
+  .vol-btn.active{background:var(--timer-bg);border-color:var(--timer-color);box-shadow:0 0 0 2px var(--timer-color);}
 
   /* ===== 録音エリア ===== */
   .record-area{background:var(--btn-bg);border:2px solid var(--border);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;}
@@ -955,7 +959,16 @@
         <span class="setting-label">おとをならす</span>
         <label class="toggle"><input type="checkbox" id="soundEnabled" class="scannable" tabindex="0" checked><span class="toggle-slider"></span></label>
       </div>
+      <div class="setting-row" style="margin-bottom:10px">
+        <span class="setting-label" id="volumeLabel">おとの おおきさ</span>
+        <div class="vol-group" id="volumeGroup" role="group" aria-labelledby="volumeLabel">
+          <button type="button" class="vol-btn scannable" data-level="small" aria-pressed="false" tabindex="0">ちいさい</button>
+          <button type="button" class="vol-btn scannable" data-level="normal" aria-pressed="true" tabindex="0">ふつう</button>
+          <button type="button" class="vol-btn scannable" data-level="large" aria-pressed="false" tabindex="0">おおきい</button>
+        </div>
+      </div>
       <div class="sound-grid" id="soundGrid"></div>
+      <p class="sound-hint">おとを えらぶと、その おとが なります</p>
 
       <!-- 録音エリア -->
       <div style="margin-top:14px">
@@ -1113,6 +1126,16 @@ const SOUND_PRESETS = [
 ];
 let selectedSound = localStorage.getItem('tt_sound') || 'bell';
 
+// 終了音の大きさ（master gainの倍率。small=従来の大きさ）
+const VOLUME_LEVELS = { small: 1.0, normal: 1.7, large: 2.4 };
+const VOLUME_LABELS = { small: 'ちいさい', normal: 'ふつう', large: 'おおきい' };
+function loadVolumeLevel() {
+  const v = localStorage.getItem('tt_volume');
+  return Object.prototype.hasOwnProperty.call(VOLUME_LEVELS, v) ? v : 'normal';
+}
+let volumeLevel = loadVolumeLevel();
+let masterGain = null;
+
 // 録音
 let mediaRecorder   = null;
 let recordedChunks  = [];
@@ -1130,6 +1153,12 @@ function init() {
   renderCardGrid();
   renderCardManager();
   renderSoundGrid();
+  renderVolumeButtons();
+  const soundEnabledEl = document.getElementById('soundEnabled');
+  soundEnabledEl.checked = localStorage.getItem('tt_sound_enabled') !== '0';
+  soundEnabledEl.addEventListener('change', () => {
+    localStorage.setItem('tt_sound_enabled', soundEnabledEl.checked ? '1' : '0');
+  });
   buildAllKeypads();
   updateClock();
   updateLockUI();
@@ -1461,8 +1490,7 @@ function startTimer() {
   // ユーザー操作の文脈でAudioContextを初期化・resumeしておく
   // （タイマー終了時の音はsetInterval内から再生されるため、ここで通しておくのが重要）
   try {
-    const ctx = getAudioCtx();
-    if (ctx.state === 'suspended') ctx.resume();
+    prepareAudio();
     // カスタム録音が選ばれているなら、ここでデコードもキックしておく（初回再生をスムーズに）
     if (selectedSound === 'custom') {
       const active = savedRecordings.find(r=>r.active) || savedRecordings[savedRecordings.length-1];
@@ -1624,22 +1652,51 @@ document.addEventListener('keydown',e=>{
 // 終了音 プリセット
 // ===============================================================
 function getAudioCtx() {
-  if (!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    // 音の出口: masterGain → DynamicsCompressor → destination
+    // 倍率を上げても音割れしにくいよう、ほぼリミッターとして働くコンプレッサを後段に置く
+    // （しきい値-6dBなので、従来の大きさ(small)の単音はほぼ素通し）
+    masterGain=audioCtx.createGain();
+    masterGain.gain.value=VOLUME_LEVELS[volumeLevel];
+    const comp=audioCtx.createDynamicsCompressor();
+    comp.threshold.value=-6;comp.knee.value=4;comp.ratio.value=10;
+    comp.attack.value=0.002;comp.release.value=0.2;
+    masterGain.connect(comp);comp.connect(audioCtx.destination);
+  }
   return audioCtx;
+}
+
+// 音を鳴らす前の共通の入口: AudioContextがsuspendedならresumeを通す
+function prepareAudio() {
+  const ctx=getAudioCtx();
+  if (ctx.state==='suspended') { try { ctx.resume(); } catch(e){} }
+  return ctx;
+}
+
+// 音の出口（すべての音はここを通す）
+function audioOut() {
+  prepareAudio();
+  return masterGain;
 }
 
 function playFinishSound() {
   if (!document.getElementById('soundEnabled').checked) return;
-  const preset=SOUND_PRESETS.find(p=>p.id===selectedSound);
+  previewSound(selectedSound);
+}
+
+// 試聴: 「おとをならす」がオフでも鳴らす（選ぶための試聴）
+function previewSound(id) {
+  const preset=SOUND_PRESETS.find(p=>p.id===id);
   if (preset) preset.fn();
 }
 
 function playBell() {
   try {
-    const ctx=getAudioCtx();
+    const ctx=prepareAudio(),out=audioOut();
     [880,1108,1318].forEach((f,i)=>{
       const o=ctx.createOscillator(),g=ctx.createGain();
-      o.connect(g);g.connect(ctx.destination);
+      o.connect(g);g.connect(out);
       o.type='sine';o.frequency.value=f;
       const t=ctx.currentTime+i*0.5;
       g.gain.setValueAtTime(0.4,t);g.gain.exponentialRampToValueAtTime(0.001,t+1.5);
@@ -1650,11 +1707,11 @@ function playBell() {
 
 function playChime() {
   try {
-    const ctx=getAudioCtx();
+    const ctx=prepareAudio(),out=audioOut();
     const notes=[523,659,784,1047,784,659,523];
     notes.forEach((f,i)=>{
       const o=ctx.createOscillator(),g=ctx.createGain();
-      o.connect(g);g.connect(ctx.destination);
+      o.connect(g);g.connect(out);
       o.type='triangle';o.frequency.value=f;
       const t=ctx.currentTime+i*0.18;
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.35,t+0.04);
@@ -1666,10 +1723,10 @@ function playChime() {
 
 function playFanfare() {
   try {
-    const ctx=getAudioCtx();
+    const ctx=prepareAudio(),out=audioOut();
     [[523,.0],[659,.15],[784,.3],[1047,.45],[784,.6],[1047,.75],[1047,.9]].forEach(([f,dt])=>{
       const o=ctx.createOscillator(),g=ctx.createGain();
-      o.connect(g);g.connect(ctx.destination);
+      o.connect(g);g.connect(out);
       o.type='sawtooth';o.frequency.value=f;
       const t=ctx.currentTime+dt;
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.25,t+0.05);
@@ -1681,10 +1738,10 @@ function playFanfare() {
 
 function playSoft() {
   try {
-    const ctx=getAudioCtx();
+    const ctx=prepareAudio(),out=audioOut();
     [392,494,587,740].forEach((f,i)=>{
       const o=ctx.createOscillator(),g=ctx.createGain();
-      o.connect(g);g.connect(ctx.destination);
+      o.connect(g);g.connect(out);
       o.type='sine';o.frequency.value=f;
       const t=ctx.currentTime+i*0.4;
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.2,t+0.1);
@@ -1696,10 +1753,10 @@ function playSoft() {
 
 function playAlarm() {
   try {
-    const ctx=getAudioCtx();
+    const ctx=prepareAudio(),out=audioOut();
     for(let i=0;i<6;i++){
       const o=ctx.createOscillator(),g=ctx.createGain();
-      o.connect(g);g.connect(ctx.destination);
+      o.connect(g);g.connect(out);
       o.type='square';o.frequency.value=i%2===0?880:660;
       const t=ctx.currentTime+i*0.2;
       g.gain.setValueAtTime(0.3,t);g.gain.setValueAtTime(0,t+0.15);
@@ -1734,25 +1791,25 @@ function playCustomRecording() {
   // 最後に選択された録音を再生（activeなもの）
   const active=savedRecordings.find(r=>r.active) || savedRecordings[savedRecordings.length-1];
   if (!active) { playBell(); return; }
+  playRecording(active);
+}
 
-  const ctx = getAudioCtx();
-  // suspendedなら resume を試みる
-  if (ctx.state === 'suspended') { try { ctx.resume(); } catch(e){} }
+// 録音1件の再生（終了音・録音の試聴の共通経路。masterGain経由）
+function playRecording(rec) {
+  const ctx = prepareAudio();
 
   // WebAudio API 経由で再生（setInterval内からでも自動再生ポリシーを通過しやすい）
-  decodeRecording(active.dataUrl).then(buffer => {
+  decodeRecording(rec.dataUrl).then(buffer => {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const gain = ctx.createGain();
-    gain.gain.value = 1.0;
-    source.connect(gain);
-    gain.connect(ctx.destination);
+    source.connect(audioOut());
     source.start(0);
   }).catch(err => {
     console.warn('WebAudio recording playback failed, falling back to <audio>:', err);
-    // フォールバック: HTMLAudioElement
+    // フォールバック: HTMLAudioElement（masterGainを通せないため、volumeは倍率と1.0の小さい方）
     try {
-      const audio = new Audio(active.dataUrl);
+      const audio = new Audio(rec.dataUrl);
+      audio.volume = Math.min(VOLUME_LEVELS[volumeLevel], 1.0);
       audio.play().catch(e2 => {
         console.warn('Audio element playback also failed:', e2);
         playBell();
@@ -1767,26 +1824,50 @@ function renderSoundGrid() {
   grid.innerHTML='';
   SOUND_PRESETS.forEach(p=>{
     const btn=document.createElement('button');
+    btn.type='button';
     btn.className='sound-btn scannable'+(selectedSound===p.id?' active':'');
     btn.tabIndex=0;
+    btn.dataset.sound=p.id;
     btn.setAttribute('aria-label',p.name);
+    btn.setAttribute('aria-pressed',selectedSound===p.id?'true':'false');
     btn.innerHTML=`<span class="sound-btn-icon">${p.icon}</span><span>${p.name}</span>`;
+    // 押すと「選択」と「試聴」を同時に行う
     btn.onclick=()=>{
       selectedSound=p.id;
       localStorage.setItem('tt_sound',p.id);
-      document.querySelectorAll('.sound-btn').forEach(b=>b.classList.remove('active'));
-      btn.classList.add('active');
+      refreshSoundButtons();
+      previewSound(p.id);
     };
-    // プレビューボタン
-    const prev=document.createElement('button');
-    prev.className='sound-preview-btn';
-    prev.textContent='▶';
-    prev.title='試聴';
-    prev.setAttribute('aria-label',p.name+'を試聴');
-    prev.onclick=(e)=>{e.stopPropagation();p.fn();};
-    btn.appendChild(prev);
     grid.appendChild(btn);
   });
+}
+
+function refreshSoundButtons() {
+  document.querySelectorAll('.sound-btn').forEach(b=>{
+    const on=b.dataset.sound===selectedSound;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+  });
+}
+
+// 音量ボタン
+function renderVolumeButtons() {
+  document.querySelectorAll('.vol-btn').forEach(b=>{
+    const lv=b.dataset.level;
+    b.classList.toggle('active',lv===volumeLevel);
+    b.setAttribute('aria-pressed',lv===volumeLevel?'true':'false');
+    b.onclick=()=>setVolumeLevel(lv);
+  });
+}
+
+function setVolumeLevel(lv) {
+  if (!Object.prototype.hasOwnProperty.call(VOLUME_LEVELS,lv)) return;
+  volumeLevel=lv;
+  localStorage.setItem('tt_volume',lv);
+  getAudioCtx();
+  masterGain.gain.value=VOLUME_LEVELS[lv];
+  renderVolumeButtons();
+  previewSound(selectedSound); // 変えたその場で、選択中の音を試聴として鳴らす
 }
 
 // ===============================================================
@@ -1871,10 +1952,7 @@ function processRecording() {
     // じぶんの声を自動選択
     selectedSound='custom';
     localStorage.setItem('tt_sound','custom');
-    document.querySelectorAll('.sound-btn').forEach(b=>b.classList.remove('active'));
-    document.querySelectorAll('.sound-btn').forEach(b=>{
-      if(b.getAttribute('aria-label')==='じぶんの声')b.classList.add('active');
-    });
+    refreshSoundButtons();
     saveRecordingsToStorage();
     renderSavedRecordings();
   };
@@ -1901,17 +1979,14 @@ function renderSavedRecordings() {
 
 function previewRecording(id) {
   const rec=savedRecordings.find(r=>r.id===id);
-  if(rec){const a=new Audio(rec.dataUrl);a.play();}
+  if(rec) playRecording(rec);
 }
 
 function selectRecording(id) {
   savedRecordings.forEach(r=>r.active=r.id===id);
   selectedSound='custom';
   localStorage.setItem('tt_sound','custom');
-  document.querySelectorAll('.sound-btn').forEach(b=>b.classList.remove('active'));
-  document.querySelectorAll('.sound-btn').forEach(b=>{
-    if(b.getAttribute('aria-label')==='じぶんの声')b.classList.add('active');
-  });
+  refreshSoundButtons();
   saveRecordingsToStorage();
   renderSavedRecordings();
 }
@@ -2036,7 +2111,10 @@ function buildScanItems() {
     .filter(el=>removePinOpen || !el.closest('#removePinModal'))
     .filter(el=>setPinOpen || !el.closest('#setPinModal'))
     .filter(el=>lockActionOpen || !el.closest('#lockActionModal'))
-    .filter(el=>el.id!=='settingsToggle');
+    .filter(el=>el.id!=='settingsToggle')
+    // ロック中はおとな向けエリア配下を候補から外す（inert未対応の環境でも遮断が効くよう、inertの有無でなくisLockedで判定。
+    // inertはfinishOverlay・各モーダルでも使われ開閉タイミングが異なるため、'[inert]'一括除外は使わない）
+    .filter(el=>!isLocked || !el.closest('.settings-adult-area'));
 }
 
 // refreshSwitchScanItems: 候補再取得の共通API。既存のperTick意味論(呼ぶたびに最新のDOM状態から
@@ -2212,6 +2290,9 @@ function updateLockUI() {
   document.getElementById('lockToggleBtn').textContent=isLocked?'🔒':'🔓';
   document.getElementById('lockToggleBtn').setAttribute('aria-label',isLocked?'ロックをかいじょする':'せっていをロックする');
   document.body.classList.toggle('locked',isLocked);
+  // ロック中はおとな向けエリアへタッチ以外（Tab・スイッチスキャン）でも到達させない
+  const adult=document.querySelector('.settings-adult-area');
+  if(adult) adult.inert=isLocked;
 }
 
 function openLockModal() {
