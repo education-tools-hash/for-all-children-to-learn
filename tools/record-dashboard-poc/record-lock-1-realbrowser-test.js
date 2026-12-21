@@ -760,6 +760,99 @@ const APP = {
     await cmp('共通ビューア(cup_game): CSVが変更前と一致', await cup(ROOT), await cup(BASE));
   }
 
+  // ════════ 12. 直し3点: 成績表の残り・履歴復元での再施錠・なぞり書きの1件削除の確認 ════════
+  section('12. 成績表(印刷プレビュー)は施錠で消える / 履歴復元(pageshow persisted)で再施錠 / なぞり書きの1件削除は確認が入る');
+  {
+    // 12-1 ぼうさい: 成績表は記録の内容そのもの。閉じる・ロック・Escape のどれでも画面から消え、印刷の実行は壊れない
+    const A = APP.bosai;
+    for (const via of ['closeRecords', 'lockTeacher(🔒ロック)', 'Escape']) {
+      const { ctx, page, errs } = await fresh(browser, A.file, Object.assign({}, A.seed, { [KEY]: PIN }));
+      await A.enter(page); await typePin(page, PIN);
+      await page.click(A.print); await page.waitForTimeout(400);
+      const before = await page.evaluate(s => { const o = document.getElementById('print-overlay'); return { has: !!o, text: o ? o.innerText : '', body: document.body.innerText.includes(s) }; }, SENT);
+      check('ぼうさい(' + via + '): 成績表が出ていて記録の内容(児童名)を含む', before.has && before.text.includes(SENT), before.text.slice(0, 40));
+      if (via === 'closeRecords') await page.evaluate(() => closeRecords());
+      else if (via.startsWith('lockTeacher')) await page.evaluate(() => lockTeacher());
+      else { await page.keyboard.press('Escape'); }
+      await page.waitForTimeout(400);
+      const after = await page.evaluate(s => ({ overlay: !!document.getElementById('print-overlay'), name: document.body.innerText.includes(s), open: document.getElementById('records-modal').style.display !== 'none' && document.getElementById('records-modal').style.display !== '' , unlocked: donomanaRecordLock.isUnlocked() }), SENT);
+      check('ぼうさい(' + via + '): 閉じて再施錠した後、成績表は画面に残らず、児童名も画面の文字に出ていない', !after.overlay && !after.name && !after.unlocked, after);
+      // 印刷の実行そのもの(印刷ダイアログを開く経路)は壊れていない: 入れ直して印刷できる
+      await A.enter(page); await typePin(page, PIN);
+      const p0 = await page.evaluate(() => window.__printed);
+      await page.click(A.print); await page.waitForTimeout(400);
+      check('ぼうさい(' + via + '): 閉じた後に開き直すと、番号を入れて成績表がまた出て、印刷の呼び出しも動く', (await A.printed(page)) && (await page.evaluate(() => window.__printed)) >= p0, { p0 });
+      check('ぼうさい(' + via + '): エラーなし', errs.length === 0, errs);
+      await ctx.close();
+    }
+    // 12-2 履歴復元の再現(pagehide → pageshow persisted)。DOMだけ残って旗だけ下りていた不具合
+    const restore = page => Promise.all([
+      page.waitForEvent('load', { timeout: 8000 }).catch(() => null),
+      page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); })
+    ]).then(async () => { await page.waitForTimeout(900); });
+    {
+      const { ctx, page } = await fresh(browser, 'learning-records.html', Object.assign({}, ALLSEED, { [KEY]: PIN }));
+      await typePin(page, PIN);
+      const shown = await page.evaluate(() => !document.querySelector('main').hidden && document.getElementById('timeline').innerText.length > 0);
+      check('共通画面: 番号を入れると記録が見える', shown);
+      await restore(page);
+      const st = await page.evaluate(() => ({ mainHidden: document.querySelector('main').hidden, ovl: !!document.getElementById('donomanaRecordLockOverlay'), tl: document.getElementById('timeline') ? document.getElementById('timeline').innerText.length : 0 }));
+      check('共通画面: 履歴復元(解錠中に離れた画面の復元)で、番号画面が出て、記録は見えない', st.ovl && st.mainHidden && st.tl === 0, st);
+      await typePin(page, PIN);
+      check('共通画面: 復元後に番号を入れると、また記録が見える(通常の流れを妨げない)', await page.evaluate(() => !document.querySelector('main').hidden && document.getElementById('timeline').innerText.length > 0));
+      await ctx.close();
+    }
+    for (const name of ['bosai', 'nazori', 'directions']) {
+      const B = APP[name];
+      const { ctx, page } = await fresh(browser, B.file, Object.assign({}, B.seed, { [KEY]: PIN }));
+      await B.enter(page); await typePin(page, PIN);
+      check(name + ': 履歴復元の前は記録が開いている', await B.open(page));
+      await restore(page);
+      check(name + ': 履歴復元(解錠中に離れた画面の復元)で記録は閉じ、鍵がかかっている', !(await B.open(page)) && !(await page.evaluate(() => donomanaRecordLock.isUnlocked())));
+      await B.enter(page);
+      check(name + ': 復元後に入口を押すと、また番号画面が出る', await ovl(page));
+      await ctx.close();
+    }
+    {
+      // 解錠していないときの pageshow では読み直さない(遊びの途中を壊さない)
+      const { ctx, page } = await fresh(browser, 'bosai-app.html', Object.assign({}, APP.bosai.seed, { [KEY]: PIN }));
+      await page.evaluate(() => { window.__marker = 'alive'; });
+      await page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+      await page.waitForTimeout(800);
+      check('解錠していない画面の復元では、読み直さない(遊びの途中を壊さない)', (await page.evaluate(() => window.__marker)) === 'alive');
+      await ctx.close();
+    }
+    // 12-3 なぞり書きの1件削除: 確認が出る・取り消すと残る・確定すると消える(番号→確認の二重にならない)
+    {
+      const { ctx, page, errs } = await fresh(browser, 'nazori-app.html', Object.assign({}, APP.nazori.seed, { [KEY]: PIN }));
+      page.removeAllListeners('dialog');
+      const msgs = []; let answer = false;
+      page.on('dialog', d => { msgs.push(d.message()); (answer ? d.accept() : d.dismiss()).catch(() => {}); });
+      await APP.nazori.enter(page); await typePin(page, PIN);
+      const c0 = await APP.nazori.count(page);
+      await page.click('.record-delete-btn'); await page.waitForTimeout(400);
+      check('なぞり書き: 解錠した記録画面で1件削除を押すと、確認が1回出る(番号画面は出ない)', msgs.length === 1 && !(await ovl(page)), { msgs });
+      check('なぞり書き: 確認を取り消すと、記録は消えない(' + c0 + '件のまま)', (await APP.nazori.count(page)) === c0, await APP.nazori.count(page));
+      answer = true;
+      await page.click('.record-delete-btn'); await page.waitForTimeout(400);
+      check('なぞり書き: 確認で確定すると、1件だけ消える(' + c0 + '→' + (c0 - 1) + ')', (await APP.nazori.count(page)) === c0 - 1 && msgs.length === 2, { msgs, now: await APP.nazori.count(page) });
+      check('なぞり書き: 確認の文言は「この記録を削除しますか？」', msgs.every(m => m === 'この記録を削除しますか？'), msgs);
+      check('なぞり書き: エラーなし', errs.length === 0, errs);
+      await ctx.close();
+    }
+    {
+      // 鍵なしの端末でも、1件削除には確認が入る(取り消せる)
+      const { ctx, page } = await fresh(browser, 'nazori-app.html', APP.nazori.seed);
+      page.removeAllListeners('dialog'); const msgs = [];
+      page.on('dialog', d => { msgs.push(d.message()); d.dismiss().catch(() => {}); });
+      await APP.nazori.enter(page); await closeOvl(page);
+      const c0 = await APP.nazori.count(page);
+      await page.click('.record-delete-btn'); await page.waitForTimeout(300);
+      check('なぞり書き(鍵なしの端末): 1件削除にも確認が入り、取り消すと残る', msgs.length === 1 && (await APP.nazori.count(page)) === c0, { msgs });
+      await ctx.close();
+    }
+  }
+
   await browser.close();
   console.log('\n結果: ' + pass + ' 件OK / ' + fail + ' 件NG');
   process.exit(fail ? 1 : 0);
