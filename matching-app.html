@@ -2033,7 +2033,13 @@ function donomanaRecordFormatTracingLevel(level) {
     if (opts.app && opts.keep) offerDefaultNotice(opts.app);
   }
   function relock() { unlocked = false; }
-  global.addEventListener('pagehide', relock);
+  // 履歴(戻る/進む)で画面がそのまま復元されると、記録が見えた DOM だけが残り、解錠の旗だけが下りている。
+  // 解錠中に離れたページが復元されたら、ページを読み直して番号画面から始める。
+  var unlockedAtHide = false;
+  global.addEventListener('pagehide', function () { unlockedAtHide = unlocked; relock(); });
+  global.addEventListener('pageshow', function (e) {
+    if (e && e.persisted && unlockedAtHide) { unlockedAtHide = false; global.location.reload(); }
+  });
 
   global.donomanaRecordLock = {
     KEY: KEY, state: function () { return state().s; }, isLocked: isLocked,
