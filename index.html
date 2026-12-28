@@ -818,6 +818,7 @@
   /* Phase TOP-RENEWAL-D3(D2-4): 入力方法から探す(入力・操作サポートガイド／スイッチ・視線入力ガイドの2バナーを吸収) */
   /* ===== すべての教材(ねらい別の全教材一覧)。静的生成・絞り込みに連動しない ===== */
   .all-materials { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+  .all-materials[hidden] { display: none; }
   .all-materials-lead { font-size: clamp(14px, 2.6vw, 16px); line-height: 1.8; color: var(--ink-2); }
   .all-materials-skip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 48px; padding: 6px 8px; font-size: clamp(14px, 2.6vw, 16px); font-weight: 700; color: var(--teal-dark); text-decoration: underline; text-underline-offset: 3px; }
   .all-materials-group { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -3255,6 +3256,20 @@ const noResults   = document.getElementById('noResults');
 // Phase TOP-RENEWAL-D3(D2-3): 初期表示は「おすすめ＋新着」のみ('initial'は'all'とは別の
 // 疑似状態。分類タブ(「すべて」を含む)のいずれかをクリックした時点でそのdata-catに置き換わる)
 let currentCat = 'initial';
+// 目的ボタンで絞り込み中か(applyPurposeFilter が true にし、applyFilter / purposeEntryShowAll が false に戻す)。
+// 目的絞り込みと検索は内部的に currentCat==='all' 扱いになるため、一覧の表示判定に currentCat だけは使えない。
+let purposeFilterActive = false;
+
+// 下の「すべての教材」一覧(#allMaterials)の表示判定。上のグリッドに全教材が並ぶ場面(分類「すべて」・目的入口の「すべて表示」)
+// だけ隠し、初期表示・他の分類タブ・検索語あり・目的ボタンでの絞り込みでは見せる。
+// 隠すのは hidden 属性だけ(一覧のHTMLはDOMに残る。JS無効の環境・検索エンジンには今までどおり見える)。
+// applyFilter / applyPurposeFilter / purposeEntryShowAll の3経路すべてがここを呼ぶ(判定はこの1か所だけ)。
+function updateAllMaterialsVisibility() {
+  const list = document.getElementById('allMaterials');
+  if (!list) return;
+  const gridShowsAll = currentCat === 'all' && !normalizeSearchText(searchInput.value) && !purposeFilterActive;
+  list.hidden = gridShowsAll;
+}
 
 // 絞り込み条件の見出し文言(D2文書の確定事項の範囲内で、Preview確認時に微調整可)
 const RESULTS_HEADING = {
@@ -3352,6 +3367,7 @@ function ensureGridOrder(cat) {
 }
 
 function applyFilter() {
+  purposeFilterActive = false; // 分類タブ・検索は、目的ボタンの絞り込みを置き換える
   const query = normalizeSearchText(searchInput.value);
   const effectiveCat = (query && currentCat === 'initial') ? 'all' : currentCat;
   ensureGridOrder(effectiveCat);
@@ -3363,6 +3379,7 @@ function applyFilter() {
   });
   noResults.style.display = totalVisible === 0 ? 'block' : 'none';
   updateResultsHeading();
+  updateAllMaterialsVisibility();
 }
 
 function matchCard(card, query) {
@@ -3634,12 +3651,14 @@ function purposeEntryShowAll() {
   const allTab = document.querySelector('.filter-tab[data-cat="all"]');
   if (allTab) allTab.classList.add('active');
   currentCat = 'all';
+  purposeFilterActive = false;
   searchInput.value = '';
   ensureGridOrder('all'); // 初期表示の並べ替えを解除し、既存の生成順に戻す
   document.querySelectorAll('.app-card').forEach(c => c.classList.remove('card-hidden'));
   document.querySelectorAll('.section').forEach(s => s.classList.remove('hidden'));
   noResults.style.display = 'none';
   updateResultsHeading();
+  updateAllMaterialsVisibility();
   const firstSection = document.querySelector('.section:not(.hidden)');
   if (firstSection) setTimeout(() => firstSection.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
@@ -3649,6 +3668,7 @@ function applyPurposeFilter(links) {
   const allTab = document.querySelector('.filter-tab[data-cat="all"]');
   if (allTab) allTab.classList.add('active');
   currentCat = 'all';
+  purposeFilterActive = true;
   searchInput.value = '';
   ensureGridOrder('all'); // 初期表示の並べ替えを解除し、既存の生成順に戻す
   // resetMetaFilter(); // [auto-fixed by generate.js] 関数が未定義のため無効化
@@ -3665,6 +3685,7 @@ function applyPurposeFilter(links) {
   });
   noResults.style.display = anyVisible ? 'none' : 'block';
   updateResultsHeading('🔎 目的に合う教材');
+  updateAllMaterialsVisibility();
   const firstSection = document.querySelector('.section:not(.hidden)');
   if (firstSection) firstSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
