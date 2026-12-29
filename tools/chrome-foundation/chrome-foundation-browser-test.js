@@ -29,6 +29,9 @@ const KEY = 'donomana-a11y-chrome';
 const MARKS = { donomanaHomeBtn: 'home', donomanaLockBtn: 'lock', donomanaFsBtn: 'fs', donomanaRecordNavBtn: 'record', donomanaA11yBtn: 'settings' };
 // 束4で直す教材(候補が読み込み時の固定リストで、可視判定がない)。束1では漏れを記録するだけにする。
 const KNOWN_SCAN_LEAK = new Set(['kimochi-board']);
+// つかいかたボタン(束2): 設定表で plain の教材(cashless-app, ringo-potton-app)は、現行どおり scannable / data-scan を持たない。
+const HELP_PLAIN = new Set((fs.readFileSync(path.join(ROOT, 'generate.js'), 'utf-8').match(/^\s*'([^']+)':\s*\{[^}]*plain:\s*true[^}]*\}/gm) || []).map(l => l.match(/'([^']+)'/)[1]));
+const nonScan = (app, i) => i.kind === 'record' || (i.kind === 'help' && HELP_PLAIN.has(app));
 
 async function open(browser, origin, app, { mode, vp, init } = {}) {
   const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 800 } });
@@ -93,7 +96,7 @@ async function tabReach(page, n) {
     check(app + ' [既定]: 保存キーを勝手に作らない', rec0 === null, rec0);
     const dflt = d;
     // 学習のきろく(record)は従来から走査対象ではない(scannableなし)。それ以外は scannable + data-scan="1"
-    check(app + ' [既定]: 走査属性が従来どおり(scannable+data-scan。きろくは対象外のまま)', d.items.every(i => i.kind === 'record' ? (!i.scannable && i.scan === null) : (i.scannable && i.scan === '1')), d.items.map(i => [i.id, i.scannable, i.scan]));
+    check(app + ' [既定]: 走査属性が従来どおり(scannable+data-scan。きろくは対象外のまま)', d.items.every(i => nonScan(app, i) ? (!i.scannable && i.scan === null) : (i.scannable && i.scan === '1')), d.items.map(i => [i.id, i.scannable, i.scan]));
     await ctx.close();
 
     // 2b. 変更前との比較(任意)
@@ -107,7 +110,8 @@ async function tabReach(page, n) {
             return { id: e.id, x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, display: cs.display, opacity: cs.opacity };
           }), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
         const byId = (x, y) => x.id < y.id ? -1 : 1;
-        const mine = A.items.map(i => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h, display: i.display, opacity: i.opacity })).sort(byId);
+        // つかいかた(help)は束2で目印が付いた。比較の基準側(束2より前)の一覧には入らないので、ここでは除く(つかいかたの位置・見え方の同一性は tools/chrome-help のテストで確認)
+        const mine = A.items.filter(i => i.kind !== 'help').map(i => ({ id: i.id, x: i.x, y: i.y, w: i.w, h: i.h, display: i.display, opacity: i.opacity })).sort(byId);
         B.items.sort(byId);
         check(app + ' [変更前比較 ' + vp.width + 'px]: 周辺ボタンの位置・大きさ・表示が同一', JSON.stringify(mine) === JSON.stringify(B.items), { now: mine, before: B.items });
         let widthOk = A.sw === B.sw && A.cw === B.cw, why = { now: [A.sw, A.cw], before: [B.sw, B.cw] };
@@ -115,7 +119,7 @@ async function tabReach(page, n) {
           // 教材によっては配置が毎回ランダムで、変更前でも読み込みごとに横幅が変わる(mitsukete-touch-app など)。
           // 食い違ったら複数回読み直し、今回の値が変更前に現れる値の範囲に収まるかで判定する。
           const mineSet = new Set([A.sw]), baseSet = new Set([B.sw]);
-          for (let k = 0; k < 10; k++) {
+          for (let k = 0; k < 30; k++) {
             const a2 = await open(browser, origin, app, { vp }), b2 = await open(browser, borigin, app, { vp });
             mineSet.add((await chromeInfo(a2.page)).sw); baseSet.add(await b2.page.evaluate(() => document.documentElement.scrollWidth));
             await a2.ctx.close(); await b2.ctx.close();
@@ -131,6 +135,9 @@ async function tabReach(page, n) {
 
     // 2c. thin: 不透明度のみ変わる。大きさ・位置・クリック可否は変わらない
     ({ ctx, page } = await open(browser, origin, app, { mode: 'thin' }));
+    // 読み込み時に自らつかいかた等へフォーカスを当てる教材(hiragana-learn / katakana。変更前も同じ)は、うすくの仕様(フォーカス中は不透明度1)に従うので、外してから測る
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    await page.waitForTimeout(300);
     const t = await chromeInfo(page);
     check(app + ' [うすく]: モードは thin', t.mode === 'thin', t.mode);
     check(app + ' [うすく]: 不透明度は0.45', t.items.every(i => Math.abs(parseFloat(i.opacity) - 0.45) < 0.02), t.items.map(i => i.opacity));
@@ -208,7 +215,7 @@ async function tabReach(page, n) {
     await page.mouse.up(); await sleep(200);
     check(app + ' [印]: 戻った後に保存値も normal・パネルは開かない', (await stored()) === 'normal' && !(await panelOpen()));
     const back = await chromeInfo(page);
-    check(app + ' [印]: 戻ると周辺ボタンが元の状態に復元(表示・scannable・data-scan・inertなし)', back.items.every(i => i.display !== 'none' && !i.inert && (i.kind === 'record' ? (!i.scannable && i.scan === null) : (i.scannable && i.scan === '1'))), back.items);
+    check(app + ' [印]: 戻ると周辺ボタンが元の状態に復元(表示・scannable・data-scan・inertなし)', back.items.every(i => i.display !== 'none' && !i.inert && (nonScan(app, i) ? (!i.scannable && i.scan === null) : (i.scannable && i.scan === '1'))), back.items);
     check(app + ' [印]: 戻ると歯車が通常の大きさ(48px)に戻る', back.items.find(i => i.kind === 'settings').w === 48);
     // 戻った後は歯車のクリックで通常どおりパネルが開く
     const gc = await page.evaluate(() => { const r = document.getElementById('donomanaA11yBtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });

@@ -946,6 +946,29 @@ const BASE_URL = 'https://donomana.jp';
 const BASE_PATH = ''; // カスタムドメイン(donomana.jp)はサイトルートから配信されるため空文字
 
 // 🏠 ホームボタン: 全ページ共通のフローティングボタン設定
+// つかいかたボタン(束2)の設定表。説明と使い方は buildHelpBtnHTML の直前のコメントを参照。
+const HELP_BTN_APPS = {
+  'bosai-app':             { controls: 'help-modal' },
+  'cashless-app':          { controls: 'helpSheet', plain: true },
+  'cup_game':              { controls: 'helpOverlay' },
+  'dotchiga-ii-app':       { controls: 'helpPanel' },
+  'hiragana-learn':        { controls: 'help', tabindex0: true },
+  'janken-app':            { controls: 'howto-overlay', onclick: 'openHowto()' },
+  'junban-miyou-app':      { controls: 'helpPanel' },
+  'katachi-awase-app':     { controls: 'helpPanel' },
+  'katakana-app':          { controls: 'help', tabindex0: true },
+  'kurabeyou-app':         { controls: 'helpPanel' },
+  'matching-app':          { controls: 'how-ov' },
+  'miru-hirogaru-app':     { controls: 'helpPanel' },
+  'mitsukete-touch-app':   { controls: 'helpPanel' },
+  'ongaku-app':            { controls: 'modal-help' },
+  'ringo-potton-app':      { controls: 'helpSheet', plain: true },
+  'sakana-tsuri':          { controls: 'helpPanel' },
+  'sawatte-hirogaru-app':  { controls: 'helpOverlay' },
+  'tokei-app':             { controls: 'helpModal' }
+};
+const HELP_BTN_START = '<!-- help-btn: 自動挿入 (generate.js) -->';
+const HELP_BTN_END   = '<!-- /help-btn -->';
 const HOME_BTN_SKIP_APPS = new Set(['scratch-app']); // 既に独自のヘッダー内リンクを実装済み
 const HOME_BTN_HTML = [
   '<!-- home-btn: 自動挿入 (generate.js) -->',
@@ -3892,6 +3915,10 @@ injectHomeButtonToAppHtmls(apps);
 //    対象外: 既に独自実装済みのアプリ(FS_SKIP_APPS / LOCK_SKIP_APPS)
 injectLockFsButtonToAppHtmls(apps);
 
+// 9b. つかいかたボタン(#donomanaHelpBtn)を、教材側に置かれたマーカーの位置で一括再生成する(周辺ボタン共通化 束2)
+//     位置(DOM順)は教材側のマーカーが決める。説明文・パネル・開く処理は教材側のまま。
+injectHelpButtonToAppHtmls(apps);
+
 // 10. 個別アプリHTML(ルート直下の*.html)に統一アクセシビリティパネルを一括挿入
 //     既存のスイッチスキャン・視線入力等はそのまま残し、並行して動作させる
 injectA11yPanelToAppHtmls(apps);
@@ -4332,6 +4359,67 @@ function injectDesignTokensToAppHtmls(apps) {
 // ============================================================
 //  個別アプリHTMLに対する全画面表示・画面ロックボタン一括注入
 // ============================================================
+// ============================================================
+//  ❓ つかいかたボタン(周辺ボタン共通化 束2)
+//  ・ボタンだけを共通化する。説明文・パネル・開く処理(ID #donomanaHelpBtn で結ぶ)・aria-expanded の更新は教材側のまま
+//  ・位置(DOM順=Tab/走査の順)は、教材側に置いた <!-- help-btn: 自動挿入 (generate.js) --> ... <!-- /help-btn --> の位置のまま。
+//    マーカーが無い教材には挿入しない(位置を勝手に決めない)。
+//  ・ロック・全画面クラスター(右上)を左へ押し出すずらしCSSと、ボタンのフォーカス枠もこのブロックに含める
+//  ・目印 data-donomana-chrome="help"(束1の「かくす」「うすく」の対象)
+//  ・教材ごとの差異(現行の手書きの値をそのまま写す):
+//      controls  : aria-controls の値(開く先の ID)
+//      plain     : true なら type="button" で scannable / data-scan を付けない(現行の cashless / ringo-potton)
+//      tabindex0 : true なら tabindex="0"(現行の hiragana-learn / katakana)
+//      onclick   : 指定があれば onclick 属性(現行の janken)
+//  走査候補への入り方(scannable の有無・ID直接追加)はこの束では変えない(統一は束4)。
+// ============================================================
+function buildHelpBtnHTML(cfg) {
+  const attrs = ['id="donomanaHelpBtn"', 'data-donomana-chrome="help"'];
+  if (cfg.plain) attrs.push('type="button"');
+  else attrs.push('class="scannable"', 'data-scan="1"');
+  if (cfg.tabindex0) attrs.push('tabindex="0"');
+  attrs.push(
+    'aria-label="つかいかた"', 'aria-expanded="false"',
+    `aria-controls="${cfg.controls}"`, 'title="つかいかた"'
+  );
+  if (cfg.onclick) attrs.push(`onclick="${cfg.onclick}"`);
+  attrs.push('style="min-width:44px;min-height:44px;border-radius:50%;border:none;background:rgba(255,255,255,0.92);font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center;"');
+  return [
+    HELP_BTN_START,
+    '<style>',
+    '  #donomanaHelpBtn:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}',
+    '  div:has(> #donomanaLockBtn){right:64px!important;}',
+    '</style>',
+    '<div style="position:fixed;top:64px;right:12px;z-index:99999;">',
+    `  <button ${attrs.join(' ')}>❓</button>`,
+    '</div>',
+    HELP_BTN_END
+  ].join('\n');
+}
+function injectHelpButtonToAppHtmls(apps) {
+  let updated = 0, skipped = 0, noMarker = 0, notFound = 0;
+  const log = [];
+  const targets = apps.filter(a => HELP_BTN_APPS[a.filename]);
+  for (const app of targets) {
+    const fname = `${app.filename}.html`;
+    const filePath = `./${fname}`;
+    if (!fs.existsSync(filePath)) { notFound++; log.push(`  ⏭️  ${fname} (ファイルなし)`); continue; }
+    const original = fs.readFileSync(filePath, 'utf-8');
+    const startIdx = original.indexOf(HELP_BTN_START);
+    const endIdx = startIdx === -1 ? -1 : original.indexOf(HELP_BTN_END, startIdx);
+    if (startIdx === -1 || endIdx === -1) {
+      noMarker++; log.push(`  ❌ ${fname} (help-btn のマーカーがありません。位置を決めるため教材側にマーカーを置いてください)`);
+      continue;
+    }
+    const html = original.slice(0, startIdx) + buildHelpBtnHTML(HELP_BTN_APPS[app.filename]) + original.slice(endIdx + HELP_BTN_END.length);
+    if (html !== original) { fs.writeFileSync(filePath, html, 'utf-8'); updated++; log.push(`  ✅ ${fname}`); }
+    else { skipped++; log.push(`  ⏭️  ${fname} (既に最新)`); }
+  }
+  console.log(`\n❓ つかいかたボタンの再生成: 対象${targets.length}件(設定表${Object.keys(HELP_BTN_APPS).length}件), ${updated}件更新, ${skipped}件スキップ, マーカー無し${noMarker}件, ${notFound}件未発見`);
+  if (log.length > 0 && process.env.VERBOSE === '1') log.forEach(l => console.log(l));
+  else log.filter(l => l.includes('❌')).forEach(l => console.log(l));
+}
+
 function injectLockFsButtonToAppHtmls(apps) {
   const skipFiles = new Set(['index.html', 'app-intro.html', 'app-register.html']);
   const startMark = '<!-- lock-fs-btn: 自動挿入 (generate.js) -->';
