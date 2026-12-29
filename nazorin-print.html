@@ -484,9 +484,26 @@ svg text.svgmoji{
 
 
 <!-- a11y-panel: 自動挿入 (generate.js) -->
+<!-- chrome-mode-head: ちらつき防止(保存値をhtml要素へ先に反映) -->
+<script>(function(){try{var m=localStorage.getItem('donomana-a11y-chrome');if(m!=='thin'&&m!=='hidden'){m='normal';}document.documentElement.setAttribute('data-donomana-chrome-mode',m);}catch(e){document.documentElement.setAttribute('data-donomana-chrome-mode','normal');}})();</script>
+<style>
+/* うすく: 不透明度のみ変える。大きさ(44px)・位置・クリックは変えない。フォーカス/ホバー/操作中は戻す */
+html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]{opacity:.45!important;transition:opacity .15s;}
+html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]:hover,html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]:focus,html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]:focus-visible,html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]:active,html[data-donomana-chrome-mode="thin"] [data-donomana-chrome][aria-expanded="true"]{opacity:1!important;}
+/* かくす: 目印のある要素(歯車を含む)を全て消し、小さく薄い復元の印だけを出す(2秒長押しで戻る) */
+html[data-donomana-chrome-mode="hidden"] [data-donomana-chrome]{display:none!important;}
+html[data-donomana-chrome-mode="hidden"] #donomanaA11yPanel{display:none!important;}
+#donomanaChromeMark{display:none;}
+html[data-donomana-chrome-mode="hidden"] #donomanaChromeMark{display:flex;position:fixed;right:16px;bottom:16px;z-index:99998;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:13px;line-height:1;color:#fff;opacity:.5;background:conic-gradient(#00A99D calc(var(--dn-hold,0)*360deg),rgba(0,169,157,.4) 0);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+html[data-donomana-chrome-mode="hidden"] #donomanaChromeMark::before{content:"";position:absolute;top:-9px;right:-9px;bottom:-9px;left:-9px;}
+html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChromeMark::after{content:"\1F512";position:absolute;top:-9px;left:-9px;font-size:11px;line-height:1;}
+#donomanaChromeHint{position:fixed;right:16px;bottom:52px;z-index:99998;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:10px;background:rgba(0,0,0,.82);color:#fff;font:700 13px/1.4 "Noto Sans JP",sans-serif;pointer-events:none;}
+@media (prefers-reduced-motion:reduce){html[data-donomana-chrome-mode="thin"] [data-donomana-chrome]{transition:none;}}
+</style>
+<!-- /chrome-mode-head -->
 
 <style>#donomanaA11yBtn:focus-visible,#donomanaA11yPanel button:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}</style>
-<button id="donomanaA11yBtn" class="scannable" data-scan="1" aria-label="アクセシビリティ設定" aria-expanded="false" aria-controls="donomanaA11yPanel" title="アクセシビリティ設定" style="position:fixed;bottom:16px;right:16px;z-index:99998;width:48px;height:48px;border-radius:50%;border:none;background:#00A99D;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">⚙</button>
+<button id="donomanaA11yBtn" data-donomana-chrome="settings" class="scannable" data-scan="1" aria-label="アクセシビリティ設定" aria-expanded="false" aria-controls="donomanaA11yPanel" title="アクセシビリティ設定" style="position:fixed;bottom:16px;right:16px;z-index:99998;width:48px;height:48px;border-radius:50%;border:none;background:#00A99D;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">⚙</button>
 <div id="donomanaA11yPanel" role="dialog" aria-label="アクセシビリティ設定" aria-hidden="true" style="display:none;position:fixed;bottom:76px;right:16px;z-index:99998;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.25);padding:18px;width:260px;max-width:calc(100vw - 32px);font-family:'Noto Sans JP',sans-serif;">
   <div style="font-weight:900;font-size:14px;margin-bottom:12px;color:#333;">⚙ アクセシビリティ設定</div>
   <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🎨 表示モード</div>
@@ -630,10 +647,119 @@ svg text.svgmoji{
   });
 })();
 </script>
+<!-- chrome-mode-engine: 周辺ボタンの3段階(束1: UIなし) -->
+<script>
+(function(){
+  var KEY = 'donomana-a11y-chrome', ATTR = 'data-donomana-chrome-mode';
+  var HOLD_MS = 2000, MOVE_TOL = 24, HINT_MS = 2500;
+  var root = document.documentElement;
+  var saved = new WeakMap();
+  var current = null, holdRaf = 0, holdStart = 0, holdSrc = '', holdX = 0, holdY = 0, hintTimer = null, suppressClick = false;
+  function valid(m){ return m === 'normal' || m === 'thin' || m === 'hidden'; }
+  function readStored(){ try { var m = localStorage.getItem(KEY); return valid(m) ? m : 'normal'; } catch (e) { return 'normal'; } }
+  function items(){ return Array.prototype.slice.call(document.querySelectorAll('[data-donomana-chrome]')); }
+  // 復元の印: ボタンではない独立した要素(Tab対象でも走査候補でもない)。「かくす」のときだけCSSで表示される
+  function mark(){
+    var m = document.getElementById('donomanaChromeMark');
+    if (!m && document.body) { m = document.createElement('div'); m.id = 'donomanaChromeMark'; m.setAttribute('aria-hidden', 'true'); m.textContent = '\u2699'; document.body.appendChild(m); }
+    return m;
+  }
+  function onMark(e){ var m = document.getElementById('donomanaChromeMark'); return !!m && !!e.target && (e.target === m || m.contains(e.target)); }
+  // 「かくす」: 走査候補・Tab候補から外す。元の状態を記録し、戻すときに復元する
+  function suspend(el){
+    if (saved.has(el)) return;
+    saved.set(el, { scannable: el.classList.contains('scannable'), scan: el.getAttribute('data-scan'), inert: el.hasAttribute('inert') });
+    el.classList.remove('scannable'); el.removeAttribute('data-scan');
+    el.setAttribute('inert', '');
+  }
+  function resume(el){
+    var r = saved.get(el); if (!r) return; saved.delete(el);
+    if (r.scannable) el.classList.add('scannable');
+    if (r.scan !== null) el.setAttribute('data-scan', r.scan);
+    if (!r.inert) el.removeAttribute('inert');
+  }
+  function notify(mode, prev){
+    try { document.dispatchEvent(new CustomEvent('donomana:chrome-change', { detail: { mode: mode, previous: prev } })); } catch (e) {}
+    if (typeof window.refreshSwitchScanItems === 'function') { try { window.refreshSwitchScanItems(); } catch (e) {} }
+  }
+  function hideHint(){ var h = document.getElementById('donomanaChromeHint'); if (h) h.remove(); clearTimeout(hintTimer); }
+  function showHint(){
+    hideHint();
+    var h = document.createElement('div'); h.id = 'donomanaChromeHint'; h.setAttribute('aria-hidden', 'true');
+    h.textContent = '2びょう おしつづけると もどるよ';
+    document.body.appendChild(h);
+    hintTimer = setTimeout(hideHint, HINT_MS);
+  }
+  function setRing(p){ var m = document.getElementById('donomanaChromeMark'); if (m) m.style.setProperty('--dn-hold', String(p)); }
+  function cancelHold(){ if (holdRaf) cancelAnimationFrame(holdRaf); holdRaf = 0; holdSrc = ''; setRing(0); }
+  function startHold(src, x, y){
+    if (current !== 'hidden' || holdSrc) return;
+    holdSrc = src; holdStart = performance.now(); holdX = x || 0; holdY = y || 0;
+    (function tick(){
+      if (!holdSrc) return;
+      var p = Math.min(1, (performance.now() - holdStart) / HOLD_MS);
+      setRing(p);
+      if (p >= 1) { var wasPointer = holdSrc === 'pointer'; cancelHold(); if (wasPointer) suppressClick = true; hideHint(); window.donomanaChrome.setMode('normal'); return; }
+      holdRaf = requestAnimationFrame(tick);
+    })();
+  }
+  // mode を適用する(保存は setMode のみ)。起動時の normal では何も通知しない(既定を変えない)
+  function apply(mode, init){
+    if (!valid(mode)) mode = 'normal';
+    var prev = current; current = mode;
+    root.setAttribute(ATTR, mode);
+    items().forEach(function(el){ if (mode === 'hidden') suspend(el); else resume(el); });
+    if (mode === 'hidden') {
+      var panel = document.getElementById('donomanaA11yPanel'), g = document.getElementById('donomanaA11yBtn');
+      if (panel) { panel.style.display = 'none'; panel.setAttribute('aria-hidden', 'true'); }
+      if (g) g.setAttribute('aria-expanded', 'false');
+      mark();
+    }
+    cancelHold(); hideHint();
+    if (prev !== mode && !(init && mode === 'normal')) notify(mode, prev);
+  }
+  window.donomanaChrome = {
+    MODES: ['normal', 'thin', 'hidden'],
+    getMode: function(){ return current || readStored(); },
+    // 束5のUIとテストが使う入口。保存して適用する。未知の値は受け付けない
+    setMode: function(m){ if (!valid(m)) return false; try { localStorage.setItem(KEY, m); } catch (e) {} apply(m, false); return true; }
+  };
+  // 印のタップ: ヒントだけ出す(2秒長押しで戻る)。長押しで戻った直後のclickは何もしない
+  document.addEventListener('click', function(e){
+    if (!onMark(e)) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if (suppressClick) { suppressClick = false; return; }
+    if (current === 'hidden') showHint();
+  }, true);
+  document.addEventListener('pointerdown', function(e){
+    suppressClick = false;
+    if (current !== 'hidden' || !onMark(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    startHold('pointer', e.clientX, e.clientY);
+  }, true);
+  document.addEventListener('pointermove', function(e){
+    if (holdSrc !== 'pointer') return;
+    var dx = e.clientX - holdX, dy = e.clientY - holdY;
+    if (dx * dx + dy * dy > MOVE_TOL * MOVE_TOL) cancelHold();
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(function(t){ document.addEventListener(t, function(){ if (holdSrc === 'pointer') cancelHold(); }, true); });
+  // iPad Safari のテキスト選択・コンテキストメニュー・ドラッグを起こさない
+  ['contextmenu', 'selectstart', 'dragstart'].forEach(function(t){ document.addEventListener(t, function(e){
+    if (current === 'hidden' && onMark(e)) e.preventDefault();
+  }, true); });
+  // 注: キーボード(Esc 2秒長押し)で戻す仕組みは束5で入れる(束1は既存の構造テストの数え方を変えないため入れない)
+  window.addEventListener('blur', function(){ if (holdSrc) cancelHold(); });
+  document.addEventListener('visibilitychange', function(){ if (document.hidden && holdSrc) cancelHold(); });
+  // 起動: 保存値を適用する(ホーム・ロック等のブロックはこの後ろに続くため、DOMContentLoadedで反映)
+  function boot(){ apply(readStored(), true); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+<!-- /chrome-mode-engine -->
 <!-- /a11y-panel -->
 <!-- home-btn: 自動挿入 (generate.js) -->
 <style>#donomanaHomeBtn:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}</style>
-<a href="/" id="donomanaHomeBtn" class="scannable" data-scan="1" aria-label="どのまな トップページへ戻る" title="どのまな トップページへ戻る" style="position:fixed;top:12px;left:12px;z-index:99999;min-width:44px;min-height:44px;border-radius:50%;background:rgba(255,255,255,0.92);display:flex;align-items:center;justify-content:center;font-size:20px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,0.2);transition:transform .15s,box-shadow .15s;" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform='scale(1)'">🏠</a>
+<a href="/" id="donomanaHomeBtn" data-donomana-chrome="home" class="scannable" data-scan="1" aria-label="どのまな トップページへ戻る" title="どのまな トップページへ戻る" style="position:fixed;top:12px;left:12px;z-index:99999;min-width:44px;min-height:44px;border-radius:50%;background:rgba(255,255,255,0.92);display:flex;align-items:center;justify-content:center;font-size:20px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,0.2);transition:transform .15s,box-shadow .15s;" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform='scale(1)'">🏠</a>
 <!-- /home-btn -->
 <main class="app" id="ui-root">
   <header class="appbar">

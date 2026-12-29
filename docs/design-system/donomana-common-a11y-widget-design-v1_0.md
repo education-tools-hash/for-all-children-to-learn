@@ -259,6 +259,7 @@ Strict Containmentの対象そのものがキーボード（Tab/Shift+Tab）で�
 | ハイコントラスト | 共通Widget | `donomana-a11y-contrast` | `normal`（未設定時は通常表示） |
 | 文字サイズ | 共通Widget | `donomana-a11y-font` | `normal` |
 | 読み上げON/OFF（該当アプリのみ） | 共通Widget | `donomana-a11y-sr` | `0`（OFF） |
+| 周辺ボタンの3段階「がめんの ボタン」（`normal` / `thin` / `hidden`）。**追加(2026-12-29、束1)**。束1では保存値の読み込みと仕組みのみで、A11yパネルの設定項目は束5で出す | 共通Widget | `donomana-a11y-chrome` | `normal`（キーなし・未知の値も `normal`） |
 | アプリ固有設定（音量・難易度・リール速度等） | アプリ側（proxy経由） | アプリ固有のキー（例: `sakana-tsuri`は独自キー） | アプリ側が管理 |
 
 **既存キーを破壊的に変更しないこと**という指示に対し、本Contractは既存の3キー（`donomana-a11y-contrast`/`donomana-a11y-font`/`donomana-a11y-sr`）のnamespace・schema・値形式を一切変更しない。Versioningは現状不要（キーの形式自体がv1から一度も変わっていないため、migration機構は本Contractの対象外とする）。将来的にキー形式を変更する必要が生じた場合は、別のDesign Contractで新バージョンとして定義する。
