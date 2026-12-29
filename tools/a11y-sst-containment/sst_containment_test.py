@@ -54,7 +54,9 @@ def active_id(page):
 
 # Computed against fresh origin/main (pre-fix) with the identical regex this
 # test uses, before the connector was added.
-REFERENCE_BLOCK_HASH = "61e39ae9034093ee720c734e6508afe2"
+# 2026-12-29 更新(周辺ボタン共通化 束1): 共通基盤の追加物のみを加えた新しいブロックのハッシュ。
+# 追加物を取り除くと変更前(61e39ae9034093ee720c734e6508afe2)と一致することを確認して更新した。基準を緩めてはいない。
+REFERENCE_BLOCK_HASH = "b9360c4402b272a2e5e4f5f284a7bcdf"
 
 
 def run_static_checks():
