@@ -687,6 +687,7 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
     if (saved.has(el)) return;
     saved.set(el, { scannable: el.classList.contains('scannable'), scan: el.getAttribute('data-scan'), inert: el.hasAttribute('inert') });
     el.classList.remove('scannable'); el.removeAttribute('data-scan');
+    el.classList.remove('scan-focus', 'scanning', 'scan-highlight'); // 束4: 走査の強調が、隠したボタンに残ったまま戻らないようにする
     el.setAttribute('inert', '');
   }
   function resume(el){
@@ -694,6 +695,20 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
     if (r.scannable) el.classList.add('scannable');
     if (r.scan !== null) el.setAttribute('data-scan', r.scan);
     if (!r.inert) el.removeAttribute('inert');
+  }
+  // 束4: 候補関数 buildScanItems() の結果から、「かくす」のときだけ周辺ボタン(目印つき)を除く。
+  // normal / thin では戻り値をそのまま返す(既定の走査候補を変えない)。教材ごとの直しを要らなくするための共通の受け口
+  function wrapScan(){
+    var f = window.buildScanItems;
+    if (typeof f !== 'function' || f.__donomanaChromeScan) return;
+    var w = function(){
+      var r = f.apply(this, arguments);
+      if (current !== 'hidden' || !r || typeof r.length !== 'number' || typeof r === 'string') return r;
+      var a = Array.prototype.slice.call(r), out = a.filter(function(e){ return !(e && e.closest && e.closest('[data-donomana-chrome]')); });
+      return out.length === a.length ? r : out;
+    };
+    w.__donomanaChromeScan = true;
+    window.buildScanItems = w;
   }
   function notify(mode, prev){
     try { document.dispatchEvent(new CustomEvent('donomana:chrome-change', { detail: { mode: mode, previous: prev } })); } catch (e) {}
@@ -724,6 +739,7 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
   function apply(mode, init){
     if (!valid(mode)) mode = 'normal';
     var prev = current; current = mode;
+    wrapScan();
     root.setAttribute(ATTR, mode);
     items().forEach(function(el){ if (mode === 'hidden') suspend(el); else resume(el); });
     if (mode === 'hidden') {
@@ -769,6 +785,7 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
   document.addEventListener('visibilitychange', function(){ if (document.hidden && holdSrc) cancelHold(); });
   // 起動: 保存値を適用する(ホーム・ロック等のブロックはこの後ろに続くため、DOMContentLoadedで反映)
   function boot(){ apply(readStored(), true); }
+  window.addEventListener('load', wrapScan);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>

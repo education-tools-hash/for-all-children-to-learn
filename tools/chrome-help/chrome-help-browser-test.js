@@ -36,7 +36,8 @@ const check = (l, ok, d) => { if (ok) pass++; else { fail++; console.log('  [FAI
 const KEY = 'donomana-a11y-chrome';
 // つかいかたボタンを、教材側の候補生成が ID で直接足している教材(周辺ボタンの走査候補の統一は束4)。
 // かくす中も候補に残る既知の漏れ。実測と一致することを確認する(増減したら失敗にする)。
-const EXPECTED_HELP_SCAN_LEAK = new Set(['katakana-app', 'janken-app']);
+// 束4で、かくす中の走査候補から周辺ボタンを外す共通の仕組み(エンジンの buildScanItems の包み)を入れたため、漏れは 0 件になった。
+const EXPECTED_HELP_SCAN_LEAK = new Set();
 
 async function open(browser, origin, app, { mode, vp } = {}) {
   const ctx = await browser.newContext({ viewport: vp || { width: 1280, height: 800 } });
@@ -190,7 +191,7 @@ async function openClose(page) {
     if (hs !== null) {
       const inScan = helpInScan(hs);
       if (inScan) leak.push(app);
-      check(app + ' [かくす]: 走査候補につかいかたが出ない(既知の漏れ ' + [...EXPECTED_HELP_SCAN_LEAK].join(',') + ' は束4で直す。実測が既知と一致すること)', inScan === EXPECTED_HELP_SCAN_LEAK.has(app), { inScan, known: EXPECTED_HELP_SCAN_LEAK.has(app) });
+      check(app + ' [かくす]: 走査候補につかいかたが出ない(漏れは束4で 0 件にした)', inScan === EXPECTED_HELP_SCAN_LEAK.has(app), { inScan, known: EXPECTED_HELP_SCAN_LEAK.has(app) });
     }
     // ---- 6. 印の2秒長押しで normal に戻る ----
     const c = await page.evaluate(() => { const r = document.getElementById('donomanaChromeMark').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });

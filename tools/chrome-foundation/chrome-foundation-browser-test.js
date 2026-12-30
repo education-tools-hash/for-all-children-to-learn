@@ -28,7 +28,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KEY = 'donomana-a11y-chrome';
 const MARKS = { donomanaHomeBtn: 'home', donomanaLockBtn: 'lock', donomanaFsBtn: 'fs', donomanaRecordNavBtn: 'record', donomanaA11yBtn: 'settings' };
 // 束4で直す教材(候補が読み込み時の固定リストで、可視判定がない)。束1では漏れを記録するだけにする。
-const KNOWN_SCAN_LEAK = new Set(['kimochi-board']);
+// 束4で、かくす中の走査候補から周辺ボタンを外す共通の仕組みと kimochi-board の直しを入れたため、既知の漏れは 0 件になった。
+const KNOWN_SCAN_LEAK = new Set();
 // つかいかたボタン(束2): 設定表で plain の教材(cashless-app, ringo-potton-app)は、現行どおり scannable / data-scan を持たない。
 const HELP_PLAIN = new Set((fs.readFileSync(path.join(ROOT, 'generate.js'), 'utf-8').match(/^\s*'([^']+)':\s*\{[^}]*plain:\s*true[^}]*\}/gm) || []).map(l => l.match(/'([^']+)'/)[1]));
 const nonScan = (app, i) => i.kind === 'record' || (i.kind === 'help' && HELP_PLAIN.has(app));

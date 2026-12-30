@@ -114,7 +114,10 @@ def run_static_checks():
         # 2026-12-29 更新(周辺ボタン共通化 束1): 共通基盤の追加(早期スクリプト/CSS/エンジンの2ブロックと
         # 歯車への data-donomana-chrome="settings")のみを加えた新しいブロックのハッシュ。追加物を取り除くと
         # 変更前(dbf4612271afb82d4a03ffe6a77d9238)と一致することを確認して更新した。基準を緩めてはいない。
-        REFERENCE_HASH = "48722ab27d3de1f26c719fc16d35fa22"
+        # 2026-12-30 更新(周辺ボタン共通化 束4): 走査候補の統一のための追加(エンジンの buildScanItems の包みと、
+        # 「かくす」時に走査の強調クラスを外す1行)のみを加えた新しいブロックのハッシュ。追加物を取り除くと
+        # 束1の基準(48722ab27d3de1f26c719fc16d35fa22)と一致することを確認して更新した。基準を緩めてはいない。
+        REFERENCE_HASH = "ea2d381ff122b7c2670c7fba53d4d334"
         record(
             "STATIC: generator-owned a11y-panel block byte-identical to origin/main",
             current_hash == REFERENCE_HASH,

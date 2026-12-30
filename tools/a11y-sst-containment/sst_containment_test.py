@@ -56,7 +56,9 @@ def active_id(page):
 # test uses, before the connector was added.
 # 2026-12-29 更新(周辺ボタン共通化 束1): 共通基盤の追加物のみを加えた新しいブロックのハッシュ。
 # 追加物を取り除くと変更前(61e39ae9034093ee720c734e6508afe2)と一致することを確認して更新した。基準を緩めてはいない。
-REFERENCE_BLOCK_HASH = "b9360c4402b272a2e5e4f5f284a7bcdf"
+# 2026-12-30 更新(周辺ボタン共通化 束4): 走査候補の統一のための追加物のみを加えた新しいブロックのハッシュ。
+# 追加物を取り除くと束1の基準(b9360c4402b272a2e5e4f5f284a7bcdf)と一致することを確認して更新した。基準を緩めてはいない。
+REFERENCE_BLOCK_HASH = "cbe806a58b59909102e9896dbdc4d0b0"
 
 
 def run_static_checks():
