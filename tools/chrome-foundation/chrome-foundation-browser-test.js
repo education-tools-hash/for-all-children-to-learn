@@ -46,7 +46,8 @@ async function open(browser, origin, app, { mode, vp, init } = {}) {
 }
 const chromeInfo = page => page.evaluate(() => ({
   mode: document.documentElement.getAttribute('data-donomana-chrome-mode'),
-  items: [...document.querySelectorAll('[data-donomana-chrome]')].map(e => {
+  // 束3: 教材の独自ボタン(id が donomana で始まらない目印つき要素)は tools/chrome-marks のテストで確かめる。ここは共通部品だけを対象にする
+  items: [...document.querySelectorAll('[data-donomana-chrome]')].filter(e => /^donomana/.test(e.id)).map(e => {
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
     return { id: e.id, kind: e.getAttribute('data-donomana-chrome'), x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
       display: cs.display, opacity: cs.opacity, inert: e.hasAttribute('inert'), scannable: e.classList.contains('scannable'), scan: e.getAttribute('data-scan'), tabindex: e.getAttribute('tabindex'), ariaHidden: e.getAttribute('aria-hidden') };
@@ -143,7 +144,7 @@ async function tabReach(page, n) {
     check(app + ' [うすく]: 不透明度は0.45', t.items.every(i => Math.abs(parseFloat(i.opacity) - 0.45) < 0.02), t.items.map(i => i.opacity));
     check(app + ' [うすく]: 位置・大きさは既定と同一(44px以上を保つ)', JSON.stringify(t.items.map(i => [i.x, i.y, i.w, i.h])) === JSON.stringify(dflt.items.map(i => [i.x, i.y, i.w, i.h])));
     check(app + ' [うすく]: 走査属性・inertは既定と同一', t.items.every((i, k) => i.scannable === dflt.items[k].scannable && i.scan === dflt.items[k].scan && !i.inert));
-    const hit = await page.evaluate(() => [...document.querySelectorAll('[data-donomana-chrome]')].map(e => { const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y); return { id: e.id, ok: !!top && (top === e || e.contains(top)), pe: getComputedStyle(e).pointerEvents }; }));
+    const hit = await page.evaluate(() => [...document.querySelectorAll('[data-donomana-chrome]')].filter(e => /^donomana/.test(e.id)).map(e => { const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y); return { id: e.id, ok: !!top && (top === e || e.contains(top)), pe: getComputedStyle(e).pointerEvents }; }));
     check(app + ' [うすく]: クリックを通す(pointer-events有効・上に別要素がない)', hit.every(h => h.pe !== 'none'), hit);
     const g = page.locator('#donomanaA11yBtn');
     await g.hover(); await page.waitForTimeout(250);

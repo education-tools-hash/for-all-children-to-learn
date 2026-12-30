@@ -1589,6 +1589,7 @@ function buildLockFsHTML(needFs, needLock) {
   }
   function setLock(on){
     locked=on;
+    if(on)document.documentElement.setAttribute('data-donomana-lock','on');else document.documentElement.removeAttribute('data-donomana-lock'); /* 束3: ロック信号 */
     var btn=document.getElementById('donomanaLockBtn');
     if(btn){
       btn.textContent=on?'🔒':'🔓';

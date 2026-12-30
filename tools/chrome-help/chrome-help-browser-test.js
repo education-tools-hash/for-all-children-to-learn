@@ -50,7 +50,8 @@ async function open(browser, origin, app, { mode, vp } = {}) {
 // 周辺ボタン(目印つき)の見え方。idで並べる。
 const chromeInfo = page => page.evaluate(() => ({
   mode: document.documentElement.getAttribute('data-donomana-chrome-mode'),
-  items: [...document.querySelectorAll('[data-donomana-chrome]')].map(e => {
+  // 束3: 教材の独自ボタン(id が donomana で始まらない目印つき要素)は tools/chrome-marks のテストで確かめる。ここは共通部品だけを対象にする
+  items: [...document.querySelectorAll('[data-donomana-chrome]')].filter(e => /^donomana/.test(e.id)).map(e => {
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
     return { id: e.id, kind: e.getAttribute('data-donomana-chrome'), x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
       display: cs.display, opacity: cs.opacity, inert: e.hasAttribute('inert'), scannable: e.classList.contains('scannable'), scan: e.getAttribute('data-scan'), tabindex: e.getAttribute('tabindex') };
