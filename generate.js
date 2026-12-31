@@ -969,6 +969,14 @@ const HELP_BTN_APPS = {
 };
 const HELP_BTN_START = '<!-- help-btn: 自動挿入 (generate.js) -->';
 const HELP_BTN_END   = '<!-- /help-btn -->';
+// 周辺ボタン共通化 束5: つかいかたへの追記(説明は injectHelpChromeNoteToAppHtmls の直前のコメントを参照)
+const HELP_CHROME_NOTE_TEXT = 'がめんの ボタンは、せっていの はぐるまから「うすく」「かくす」にできます。かくしたときは、右下の しるしを 2びょう おしつづけると もどります。';
+const HELP_CHROME_NOTE_START = '<!-- help-chrome-note: 自動挿入 (generate.js) -->';
+const HELP_CHROME_NOTE_END   = '<!-- /help-chrome-note -->';
+const HELP_CHROME_NOTE_WRAP = {
+  'janken-app':   t => `<div class="howto-section"><p class="howto-text">${t}</p></div>`,
+  'matching-app': t => `<p class="how-step-desc">${t}</p>`
+};
 const HOME_BTN_SKIP_APPS = new Set(['scratch-app']); // 既に独自のヘッダー内リンクを実装済み
 const HOME_BTN_HTML = [
   '<!-- home-btn: 自動挿入 (generate.js) -->',
@@ -3988,6 +3996,9 @@ injectLockFsButtonToAppHtmls(apps);
 //     位置(DOM順)は教材側のマーカーが決める。説明文・パネル・開く処理は教材側のまま。
 injectHelpButtonToAppHtmls(apps);
 
+// 9c. つかいかたの説明の最後へ「がめんの ボタン」の説明を追記する(周辺ボタン共通化 束5)。位置は教材側のマーカーが決める
+injectHelpChromeNoteToAppHtmls(apps);
+
 // 10. 個別アプリHTML(ルート直下の*.html)に統一アクセシビリティパネルを一括挿入
 //     既存のスイッチスキャン・視線入力等はそのまま残し、並行して動作させる
 injectA11yPanelToAppHtmls(apps);
@@ -4487,6 +4498,30 @@ function injectHelpButtonToAppHtmls(apps) {
   console.log(`\n❓ つかいかたボタンの再生成: 対象${targets.length}件(設定表${Object.keys(HELP_BTN_APPS).length}件), ${updated}件更新, ${skipped}件スキップ, マーカー無し${noMarker}件, ${notFound}件未発見`);
   if (log.length > 0 && process.env.VERBOSE === '1') log.forEach(l => console.log(l));
   else log.filter(l => l.includes('❌')).forEach(l => console.log(l));
+}
+
+// ============================================================
+//  つかいかたの説明への追記(周辺ボタン共通化 束5)
+//  ・「がめんの ボタン」を薄く・隠せることと、隠したときの戻し方の説明。文案はユーザー承認済み・一字も変えない
+//  ・位置は、教材側の説明の最後に置いた <!-- help-chrome-note: 自動挿入 (generate.js) --> ... <!-- /help-chrome-note --> の位置のまま。
+//    マーカーが無い教材には挿入しない(位置を勝手に決めない)。説明の既存の部分は変えない
+//  ・段落の包み方は、その教材の説明の最後の段落と同じ形にする(HELP_CHROME_NOTE_WRAP。無ければ素の <p>)
+// ============================================================
+function injectHelpChromeNoteToAppHtmls(apps) {
+  let updated = 0, skipped = 0, noMarker = 0;
+  const targets = apps.filter(a => HELP_BTN_APPS[a.filename]);
+  for (const app of targets) {
+    const filePath = `./${app.filename}.html`;
+    if (!fs.existsSync(filePath)) continue;
+    const original = fs.readFileSync(filePath, 'utf-8');
+    const s = original.indexOf(HELP_CHROME_NOTE_START);
+    const e = s === -1 ? -1 : original.indexOf(HELP_CHROME_NOTE_END, s);
+    if (s === -1 || e === -1) { noMarker++; console.log(`  ❌ ${app.filename}.html (help-chrome-note のマーカーがありません。位置を決めるため教材側にマーカーを置いてください)`); continue; }
+    const wrap = HELP_CHROME_NOTE_WRAP[app.filename] || (x => `<p>${x}</p>`);
+    const html = original.slice(0, s) + HELP_CHROME_NOTE_START + '\n' + wrap(HELP_CHROME_NOTE_TEXT) + '\n' + original.slice(e);
+    if (html !== original) { fs.writeFileSync(filePath, html, 'utf-8'); updated++; } else skipped++;
+  }
+  console.log(`\n📖 つかいかたの「がめんの ボタン」追記: 対象${targets.length}件, ${updated}件更新, ${skipped}件スキップ, マーカー無${noMarker}件`);
 }
 
 function injectLockFsButtonToAppHtmls(apps) {
