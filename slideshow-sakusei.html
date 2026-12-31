@@ -543,7 +543,7 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
 <style>[onclick="openA11y()"]{opacity:0 !important;pointer-events:none !important;}</style>
 <style>#donomanaA11yBtn:focus-visible,#donomanaA11yPanel button:focus-visible{outline:3px solid #00A99D;outline-offset:2px;}</style>
 <button id="donomanaA11yBtn" data-donomana-chrome="settings" class="scannable" data-scan="1" aria-label="アクセシビリティ設定" aria-expanded="false" aria-controls="donomanaA11yPanel" title="アクセシビリティ設定" style="position:fixed;bottom:16px;right:16px;z-index:99998;width:48px;height:48px;border-radius:50%;border:none;background:#00A99D;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;">⚙</button>
-<div id="donomanaA11yPanel" role="dialog" aria-label="アクセシビリティ設定" aria-hidden="true" style="display:none;position:fixed;bottom:76px;right:16px;z-index:99998;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.25);padding:18px;width:260px;max-width:calc(100vw - 32px);font-family:'Noto Sans JP',sans-serif;">
+<div id="donomanaA11yPanel" role="dialog" aria-label="アクセシビリティ設定" aria-hidden="true" style="display:none;position:fixed;bottom:76px;right:16px;z-index:99998;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.25);padding:18px;width:260px;max-width:calc(100vw - 32px);max-height:calc(100vh - 192px);overflow-y:auto;font-family:'Noto Sans JP',sans-serif;">
   <div style="font-weight:900;font-size:14px;margin-bottom:12px;color:#333;">⚙ アクセシビリティ設定</div>
   <button id="donomanaSettingsProxy" style="width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;padding:10px;margin-bottom:10px;border-radius:8px;border:2px solid #00A99D;background:#fff;color:#00857B;font-size:12px;font-weight:900;cursor:pointer;">🔧 スイッチスキャン等の詳細設定を開く</button>
   <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🎨 表示モード</div>
@@ -556,6 +556,14 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
     <button data-a11y-font="normal" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">標準</button>
     <button data-a11y-font="large" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">大</button>
     <button data-a11y-font="xlarge" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">特大</button>
+  </div>
+  <div id="donomanaChromeRow" role="group" aria-label="がめんの ボタン">
+  <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🧩 がめんの ボタン</div>
+  <div style="display:flex;gap:6px;margin-bottom:14px;">
+    <button data-a11y-chrome="normal" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">ふつう</button>
+    <button data-a11y-chrome="thin" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">うすく</button>
+    <button data-a11y-chrome="hidden" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">かくす</button>
+  </div>
   </div>
   <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🔊 選択・タップの読み上げ</div>
   <div style="display:flex;gap:6px;margin-bottom:14px;">
@@ -595,9 +603,25 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
   function applyFont(size){
     var zoomMap = { normal: '', large: '125%', xlarge: '150%' };
     document.body.style.zoom = zoomMap[size] || '';
+    // 束5: 文字を大きくすると画面ごと拡大されるため、パネルの上限(高さ・幅)を倍率で割り、右上の固定ボタンにかからず、画面からはみ出さないようにする
+    var z = { normal: 1, large: 1.25, xlarge: 1.5 }[size] || 1, pn = document.getElementById('donomanaA11yPanel');
+    if (pn) { pn.style.maxHeight = 'calc((100vh - 8px) / ' + z + ' - 184px)'; pn.style.maxWidth = 'calc(100vw / ' + z + ' - 32px)'; }
     mark('[data-a11y-font]', 'a11yFont', size);
     localStorage.setItem(P + 'font', size);
   }
+  // 束5: 「がめんの ボタン」(周辺ボタンの3段階)。保存と適用は束1のエンジン(window.donomanaChrome)が行う
+  function chromeMode(){
+    if (window.donomanaChrome && window.donomanaChrome.getMode) return window.donomanaChrome.getMode();
+    var m = null; try { m = localStorage.getItem(P + 'chrome'); } catch (e) {}
+    return (m === 'thin' || m === 'hidden') ? m : 'normal';
+  }
+  function markChrome(){ mark('[data-a11y-chrome]', 'a11yChrome', chromeMode()); }
+  function resetChrome(){
+    if (window.donomanaChrome) window.donomanaChrome.setMode('normal');
+    try { localStorage.removeItem(P + 'chrome'); } catch (e) {}
+    markChrome();
+  }
+  document.addEventListener('donomana:chrome-change', markChrome);
   
   var srEnabled = false;
   function speak(text){
@@ -706,6 +730,12 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
       applyFont(b.dataset.a11yFont);
       donomanaAnnounceA11y('文字の大きさを' + ({normal:'標準',large:'大',xlarge:'特大'}[b.dataset.a11yFont] || '標準') + 'にしました');
     }); });
+    all('[data-a11y-chrome]').forEach(function(b){ b.addEventListener('click', function(){
+      var m = b.dataset.a11yChrome;
+      if (window.donomanaChrome) window.donomanaChrome.setMode(m);
+      markChrome();
+      donomanaAnnounceA11y(m === 'hidden' ? 'がめんの ボタンをかくしました。みぎしたの しるしを 2びょう おしつづけると もどります' : (m === 'thin' ? 'がめんの ボタンをうすくしました' : 'がめんの ボタンをふつうにしました'));
+    }); });
     all('[data-a11y-sr]').forEach(function(b){ b.addEventListener('click', function(){
       applyScreenReader(b.dataset.a11ySr === 'on');
       donomanaAnnounceA11y(b.dataset.a11ySr === 'on' ? '読み上げ機能をオンにしました' : '読み上げ機能をオフにしました');
@@ -793,17 +823,18 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
   }
     var resetBtn = document.getElementById('donomanaA11yReset');
     if (resetBtn) resetBtn.addEventListener('click', function(){
-      applyContrast('normal'); applyFont('normal'); applyScreenReader(false);
+      applyContrast('normal'); applyFont('normal'); applyScreenReader(false); resetChrome();
       localStorage.removeItem(P + 'contrast'); localStorage.removeItem(P + 'font'); localStorage.removeItem(P + 'sr');
       donomanaAnnounceA11y('設定をリセットしました');
     });
     applyContrast(localStorage.getItem(P + 'contrast') || 'normal');
     applyFont(localStorage.getItem(P + 'font') || 'normal');
+    markChrome();
     applyScreenReader(localStorage.getItem(P + 'sr') === '1');
   });
 })();
 </script>
-<!-- chrome-mode-engine: 周辺ボタンの3段階(束1: UIなし) -->
+<!-- chrome-mode-engine: 周辺ボタンの3段階(束1: 仕組み / 束5: 設定UIと Esc 長押し) -->
 <script>
 (function(){
   var KEY = 'donomana-a11y-chrome', ATTR = 'data-donomana-chrome-mode';
@@ -919,7 +950,15 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
   ['contextmenu', 'selectstart', 'dragstart'].forEach(function(t){ document.addEventListener(t, function(e){
     if (current === 'hidden' && onMark(e)) e.preventDefault();
   }, true); });
-  // 注: キーボード(Esc 2秒長押し)で戻す仕組みは束5で入れる(束1は既存の構造テストの数え方を変えないため入れない)
+  // 束5: Esc キーを2秒押し続けても「ふつう」に戻る(キーボードだけの支援者向け)。「かくす」のときだけ働き、
+  // 教材側の Esc(モーダルを閉じる等)は妨げない(止めない・消さない)。window の捕捉段階で見るので、教材が document で止めても届く
+  window.addEventListener('keydown', function(e){
+    if (current !== 'hidden' || e.repeat || (e.key !== 'Escape' && e.key !== 'Esc')) return;
+    startHold('key', 0, 0);
+  }, true);
+  window.addEventListener('keyup', function(e){
+    if (holdSrc === 'key' && (e.key === 'Escape' || e.key === 'Esc')) cancelHold();
+  }, true);
   window.addEventListener('blur', function(){ if (holdSrc) cancelHold(); });
   document.addEventListener('visibilitychange', function(){ if (document.hidden && holdSrc) cancelHold(); });
   // 起動: 保存値を適用する(ホーム・ロック等のブロックはこの後ろに続くため、DOMContentLoadedで反映)
