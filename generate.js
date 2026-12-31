@@ -973,10 +973,13 @@ const HELP_BTN_END   = '<!-- /help-btn -->';
 const HELP_CHROME_NOTE_TEXT = 'がめんの ボタンは、せっていの はぐるまから「うすく」「かくす」にできます。かくしたときは、右下の しるしを 2びょう おしつづけると もどります。';
 const HELP_CHROME_NOTE_START = '<!-- help-chrome-note: 自動挿入 (generate.js) -->';
 const HELP_CHROME_NOTE_END   = '<!-- /help-chrome-note -->';
-const HELP_CHROME_NOTE_WRAP = {
-  'janken-app':   t => `<div class="howto-section"><p class="howto-text">${t}</p></div>`,
-  'matching-app': t => `<p class="how-step-desc">${t}</p>`
-};
+// 見出し(🔘 がめんの ボタン)と薄い背景の囲みは、18教材で同じ形。教材のCSSに左右されないよう、スタイルはインラインで持つ(暗い配色の教材でも読める半透明の地)
+const HELP_CHROME_NOTE_WRAP = x => [
+  '<div data-donomana-help-note="chrome" style="margin:14px 0 4px;padding:10px 12px;border-radius:10px;background:rgba(0,169,157,.14);border:1px solid rgba(0,169,157,.5);text-align:left;">',
+  '<h4 style="margin:0 0 4px;font-size:1em;font-weight:800;color:inherit;">🔘 がめんの ボタン</h4>',
+  '<p style="margin:0;">' + x + '</p>',
+  '</div>'
+].join('\n');
 const HOME_BTN_SKIP_APPS = new Set(['scratch-app']); // 既に独自のヘッダー内リンクを実装済み
 const HOME_BTN_HTML = [
   '<!-- home-btn: 自動挿入 (generate.js) -->',
@@ -1111,6 +1114,8 @@ const CHROME_MODE_HEAD_HTML = [
   '/* かくす: 目印のある要素(歯車を含む)を全て消し、小さく薄い復元の印だけを出す(2秒長押しで戻る) */',
   'html[data-donomana-chrome-mode="hidden"] [data-donomana-chrome]{display:none!important;}',
   'html[data-donomana-chrome-mode="hidden"] #donomanaA11yPanel{display:none!important;}',
+  '/* 束5: つかいかたの説明を開いている間は、周辺ボタン(と、共通のロック・全画面・つかいかたを包む固定の入れ物。入れ物が最前面でとじる操作を塞がないように)が説明の文字に重ならないよう隠す。ただし設定の歯車だけは残す(説明を開いたまま設定を開けるという、既存のモーダル共存の仕様を守るため)。閉じれば、これまでどおり見えて押せる。開閉は教材側が #donomanaHelpBtn の aria-expanded で示している */',
+  'html:has(#donomanaHelpBtn[aria-expanded="true"]) :is([data-donomana-chrome]:not(#donomanaA11yBtn),div:has(> #donomanaLockBtn),div:has(> #donomanaFsBtn),div:has(> #donomanaHelpBtn)){visibility:hidden!important;}',
   '#donomanaChromeMark{display:none;}',
   'html[data-donomana-chrome-mode="hidden"] #donomanaChromeMark{display:flex;position:fixed;right:16px;bottom:16px;z-index:99998;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:13px;line-height:1;color:#fff;opacity:.5;background:conic-gradient(#00A99D calc(var(--dn-hold,0)*360deg),rgba(0,169,157,.4) 0);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}',
   'html[data-donomana-chrome-mode="hidden"] #donomanaChromeMark::before{content:"";position:absolute;top:-9px;right:-9px;bottom:-9px;left:-9px;}',
@@ -1456,7 +1461,7 @@ ${proxyHideCSS}
     <button data-a11y-font="xlarge" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">特大</button>
   </div>
   <div id="donomanaChromeRow" role="group" aria-label="がめんの ボタン">
-  <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🧩 がめんの ボタン</div>
+  <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">🔘 がめんの ボタン</div>
   <div style="display:flex;gap:6px;margin-bottom:14px;">
     <button data-a11y-chrome="normal" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">ふつう</button>
     <button data-a11y-chrome="thin" style="flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px 4px;border-radius:8px;border:2px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;">うすく</button>
@@ -4505,7 +4510,7 @@ function injectHelpButtonToAppHtmls(apps) {
 //  ・「がめんの ボタン」を薄く・隠せることと、隠したときの戻し方の説明。文案はユーザー承認済み・一字も変えない
 //  ・位置は、教材側の説明の最後に置いた <!-- help-chrome-note: 自動挿入 (generate.js) --> ... <!-- /help-chrome-note --> の位置のまま。
 //    マーカーが無い教材には挿入しない(位置を勝手に決めない)。説明の既存の部分は変えない
-//  ・段落の包み方は、その教材の説明の最後の段落と同じ形にする(HELP_CHROME_NOTE_WRAP。無ければ素の <p>)
+//  ・見出しと囲みは18教材で同じ形(HELP_CHROME_NOTE_WRAP)
 // ============================================================
 function injectHelpChromeNoteToAppHtmls(apps) {
   let updated = 0, skipped = 0, noMarker = 0;
@@ -4517,7 +4522,7 @@ function injectHelpChromeNoteToAppHtmls(apps) {
     const s = original.indexOf(HELP_CHROME_NOTE_START);
     const e = s === -1 ? -1 : original.indexOf(HELP_CHROME_NOTE_END, s);
     if (s === -1 || e === -1) { noMarker++; console.log(`  ❌ ${app.filename}.html (help-chrome-note のマーカーがありません。位置を決めるため教材側にマーカーを置いてください)`); continue; }
-    const wrap = HELP_CHROME_NOTE_WRAP[app.filename] || (x => `<p>${x}</p>`);
+    const wrap = HELP_CHROME_NOTE_WRAP;
     const html = original.slice(0, s) + HELP_CHROME_NOTE_START + '\n' + wrap(HELP_CHROME_NOTE_TEXT) + '\n' + original.slice(e);
     if (html !== original) { fs.writeFileSync(filePath, html, 'utf-8'); updated++; } else skipped++;
   }

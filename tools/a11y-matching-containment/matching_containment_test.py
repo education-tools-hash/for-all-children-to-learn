@@ -119,7 +119,7 @@ def run_static_checks():
         # 束1の基準(48722ab27d3de1f26c719fc16d35fa22)と一致することを確認して更新した。基準を緩めてはいない。
         # 2026-12-30 更新(周辺ボタン共通化 束5): 「がめんの ボタン」の行・すべてリセットへの組み込み・Esc 2秒長押し・
         # パネルの最大高さ指定を加えた新しいブロックのハッシュ(束4の基準 ea2d381ff122b7c2670c7fba53d4d334)。基準を緩めてはいない。
-        REFERENCE_HASH = "81ee477bd56626e0003871af7b636e39"
+        REFERENCE_HASH = "9252df978bb3eeb595601a347ff46125"
         record(
             "STATIC: generator-owned a11y-panel block byte-identical to origin/main",
             current_hash == REFERENCE_HASH,
