@@ -3,7 +3,7 @@
 //   2. 追記のブロックを除くと、変更前(BASELINE_DIR)のファイルと完全に同一(既存の説明は変えていない)
 //   3. つかいかたを開くと、見出しと囲み(背景つき)と追記文が見え、説明の内側にある。説明の最後までスクロールして届く
 //   4. 説明を開いている間、周辺ボタンが説明の文字の上に重ならない
-//      (設定の歯車だけは、説明を開いたまま設定を開ける既存の仕様のため残す。重なりの判定: 歯車以外の見えている周辺ボタンの矩形と、説明の中の文字の矩形が交わり、かつ交点の最前面がそのボタンであるもの)
+//      (歯車と設定パネルも隠す。説明を開いている間は設定を開けず、閉じれば歯車が戻って設定を開ける。重なりの判定: 見えている周辺ボタンの矩形と、説明の中の文字の矩形が交わり、かつ交点の最前面がそのボタンであるもの)
 //   5. とじる操作に届き、閉じると周辺ボタンがこれまでどおり見えて押せる(aria-expanded も戻る)。Esc で閉じても同じ
 //   6. 設定パネルの項目名が「🔘 がめんの ボタン」
 //   7. 通常の幅・iPadの幅・375px・200%拡大(188px)で確認する
@@ -33,7 +33,7 @@ const NOTE_BLOCK = /[ \t]*<!-- help-chrome-note: 自動挿入 \(generate\.js\) -
 // 見えている周辺ボタンのうち、説明の中の文字に重なって最前面にあるものを返す
 const overlaps = (page, id) => page.evaluate(id => {
   const box = document.getElementById(id), hit = [];
-  const btns = [...document.querySelectorAll('[data-donomana-chrome]')].filter(e => e.id !== 'donomanaA11yBtn').filter(e => { const x = getComputedStyle(e), q = e.getBoundingClientRect(); return x.display !== 'none' && x.visibility !== 'hidden' && q.width > 0 && q.height > 0; });
+  const btns = [...document.querySelectorAll('[data-donomana-chrome]')].filter(e => { const x = getComputedStyle(e), q = e.getBoundingClientRect(); return x.display !== 'none' && x.visibility !== 'hidden' && q.width > 0 && q.height > 0; });
   const rects = []; const wk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); let n;
   while ((n = wk.nextNode())) { if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) { if (q.width < 2 || q.height < 2 || q.bottom < 0 || q.top > innerHeight || q.right < 0 || q.left > innerWidth) continue; rects.push(q); } }
   for (const e of btns) { const q = e.getBoundingClientRect(); for (const t of rects) { const ix = Math.min(q.right, t.right) - Math.max(q.left, t.left), iy = Math.min(q.bottom, t.bottom) - Math.max(q.top, t.top); if (ix > 2 && iy > 2) { const top = document.elementFromPoint(Math.max(q.left, t.left) + ix / 2, Math.max(q.top, t.top) + iy / 2); if (top && (top === e || e.contains(top))) { hit.push(e.id || e.className); break; } } } }
@@ -87,7 +87,7 @@ const chromeState = page => page.evaluate(() => [...document.querySelectorAll('[
             const o = await overlaps(page, CTRL[app]);
             check(T + ': 説明を開いている間、周辺ボタンが説明の文字に重ならない', o.hit.length === 0, o);
             const st = await chromeState(page);
-            check(T + ': 説明を開いている間、歯車以外の周辺ボタンはすべて隠れ、歯車は残る', st.filter(s => shown.includes(s.id) && s.id !== 'donomanaA11yBtn').every(s => s.vis === 'hidden') && (!shown.includes('donomanaA11yBtn') || st.find(s => s.id === 'donomanaA11yBtn').vis === 'visible'), st.filter(s => shown.includes(s.id) && (s.id === 'donomanaA11yBtn') !== (s.vis === 'visible')));
+            check(T + ': 説明を開いている間、歯車を含む周辺ボタンと設定パネルがすべて隠れている', st.filter(s => shown.includes(s.id)).every(s => s.vis === 'hidden') && await page.evaluate(() => getComputedStyle(document.getElementById('donomanaA11yPanel')).visibility === 'hidden'), st.filter(s => shown.includes(s.id) && s.vis !== 'hidden'));
             // とじる操作に届く
             const reach = await page.evaluate(sel => { const b = document.querySelector(sel); if (!b) return { err: 'no close' }; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ok: !!t && (t === b || b.contains(t)), w: Math.round(r.width), h: Math.round(r.height) }; }, CLOSE[app]);
             check(T + ': とじる操作に届く(最前面にある)', reach.ok, reach);
@@ -99,6 +99,13 @@ const chromeState = page => page.evaluate(() => [...document.querySelectorAll('[
           check(T + ': ' + (how === 'btn' ? 'とじるで' : 'Escで') + '閉じると、周辺ボタンが元どおり(表示・見える)に戻り、aria-expanded も戻る', back === 'false' && after.every((s, i) => s.display === before[i].display && s.vis === before[i].vis), { back, diff: after.filter((s, i) => s.display !== before[i].display || s.vis !== before[i].vis) });
           const press = await page.evaluate(() => { const b = document.getElementById('donomanaHelpBtn'); const r = b.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && !!t && (t === b || b.contains(t)); });
           check(T + ': 閉じた後、つかいかたボタンが押せる位置・最前面にある(' + (how === 'btn' ? 'とじる' : 'Esc') + ')', press);
+          if (shown.includes('donomanaA11yBtn')) {
+            await page.click('#donomanaA11yBtn', { timeout: 3000 }).catch(() => {});
+            await page.waitForTimeout(250);
+            const op = await page.evaluate(() => { const p = document.getElementById('donomanaA11yPanel'); return p.style.display === 'block' && getComputedStyle(p).visibility === 'visible'; });
+            check(T + ': 閉じた後、歯車で設定パネルが開ける(' + (how === 'btn' ? 'とじる' : 'Esc') + ')', op);
+            if (op) { await page.click('#donomanaA11yBtn').catch(() => {}); await page.waitForTimeout(200); }
+          }
         }
         // 設定パネルの項目名
         await page.click('#donomanaA11yBtn'); await page.waitForTimeout(200);

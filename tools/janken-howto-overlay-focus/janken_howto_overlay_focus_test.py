@@ -15,12 +15,12 @@
 #     reverse repeated Tab/containment/no chrome escape/Escape/focus return.
 # [B] close routes: close button / Escape / outside click, all with focus
 #     return to #donomanaHelpBtn.
-# [C] overlay + A11y panel coexistence: A11y panel opened via a REAL mouse
-#     click (not a synthetic dispatch) while howto-overlay remains open;
-#     Tab/Shift+Tab stay inside the A11y panel; the new howto-overlay Trap
-#     never reclaims ownership (proven via a focus() spy on the overlay's
-#     own first/last elements, not just final activeElement position);
-#     Escape ownership is two-step (panel first, overlay second).
+# [C] (spec changed 2026-12-31, Nishio) while howto-overlay is open the A11y
+#     gear and panel are HIDDEN (visibility:hidden, chrome-help CSS rule): no
+#     pointer/Tab route to settings; closing the overlay (Escape or close
+#     button) brings the gear back and a real click opens the settings panel.
+#     (Earlier spec: panel could be opened over the open overlay, two-step
+#     Escape ownership -- replaced, not loosened.)
 # [E] Switch Scan non-regression: howto-overlay open -> only its own 3
 #     buttons are scan targets, underlying page controls excluded.
 #
@@ -208,84 +208,87 @@ def run_phase_b(page):
     record("howto-overlay [B]: outside-click route returns focus to donomanaHelpBtn", active_is_help_btn(page))
 
 
+def gear_state(page):
+    """Visibility of the A11y gear/panel and whether the gear is hit-testable at its own centre."""
+    return page.evaluate(
+        "() => { const g = document.getElementById('donomanaA11yBtn'), p = document.getElementById('donomanaA11yPanel');"
+        " const r = g.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);"
+        " return { gearVis: getComputedStyle(g).visibility, panelVis: getComputedStyle(p).visibility,"
+        " gearHit: !!top && (top === g || g.contains(top)) }; }"
+    )
+
+
 def run_phase_c(page):
-    """Simultaneous howto-overlay + A11y panel open: ownership must stay with the panel."""
+    """Spec change (2026-12-31, Nishio): while the howto overlay is open the A11y gear and panel are hidden
+    (CSS: html:has(#donomanaHelpBtn[aria-expanded="true"]) ...{visibility:hidden}). Settings cannot be opened
+    while the overlay is open; closing the overlay brings the gear back and settings open again.
+    This replaces the earlier "overlay + panel coexistence" checks (which asserted the opposite)."""
     page.click("#donomanaHelpBtn")
     page.wait_for_timeout(150)
     assert overlay_open(page), "setup: overlay failed to open for Phase C"
 
-    # Real mouse click at the A11y launcher's actual screen coordinates (not a
-    # synthetic .click() dispatch) -- proves real pointer reachability while
-    # the overlay's full-viewport backdrop is showing (per the Audit's finding
-    # that donomanaA11yBtn's z-index:99998 sits above howto-overlay's z-index:2000).
+    st = gear_state(page)
+    record("howto-overlay [C]: gear and settings panel are hidden while the overlay is open",
+           st["gearVis"] == "hidden" and st["panelVis"] == "hidden", st)
+    record("howto-overlay [C]: gear is not hit-testable (no pointer route to settings) while the overlay is open",
+           not st["gearHit"], st)
     rect = page.evaluate(
         "() => { const r = document.getElementById('donomanaA11yBtn').getBoundingClientRect();"
         " return {x: r.x + r.width/2, y: r.y + r.height/2}; }"
     )
     page.mouse.click(rect["x"], rect["y"])
     page.wait_for_timeout(150)
-    record("howto-overlay [C]: A11y panel opens via real mouse click while overlay is open", panel_open(page))
-    record("howto-overlay [C]: overlay remains open after panel opens", overlay_open(page))
-    record("howto-overlay [C]: focus moved to the launcher/panel, not left in overlay",
-           page.evaluate("document.activeElement === document.getElementById('donomanaA11yBtn')") or active_in_panel(page))
+    record("howto-overlay [C]: a real click at the gear's position does not open the settings panel", not panel_open(page))
+    # The click lands on the overlay backdrop (existing outside-click-closes behaviour); reopen for the Tab checks.
+    if not overlay_open(page):
+        page.click("#donomanaHelpBtn")
+        page.wait_for_timeout(150)
+    assert overlay_open(page), "setup: overlay failed to reopen"
 
-    # Install a focus() spy on the overlay's own first/last focusables BEFORE
-    # cycling Tab, so we prove the howto-overlay Trap's body never fires its
-    # focus-moving branches during coexistence (not just that the final
-    # activeElement happens to land correctly).
-    page.evaluate(
-        "() => {"
-        f"  const items = {FOCUSABLE_JS};"
-        "  window.__howtoSpy = { first: 0, last: 0 };"
-        "  const first = items[0], last = items[items.length - 1];"
-        "  if (first) { const of = first.focus.bind(first); first.focus = function(){ window.__howtoSpy.first++; return of(); }; }"
-        "  if (last && last !== first) { const ol = last.focus.bind(last); last.focus = function(){ window.__howtoSpy.last++; return ol(); }; }"
-        "}"
-    )
-
-    n = panel_items_count(page)
-    escaped_to_overlay = False
+    # Tab cycling stays inside the overlay's own trap and never reaches the hidden gear/panel.
+    n = len(page.evaluate(f"() => {FOCUSABLE_JS}.map(e => e.id || e.className)"))
+    reached_gear = False
     escaped_chrome = False
-    for _ in range(n + 3):
-        page.keyboard.press('Tab')
-        page.wait_for_timeout(15)
-        if not (active_in_panel(page) or page.evaluate("document.activeElement === document.getElementById('donomanaA11yBtn')")):
-            escaped_to_overlay = True
-        if not has_focus(page):
-            escaped_chrome = True
-    record("howto-overlay [C]: forward Tab cycle (overlay+panel open) stays in A11y panel", not escaped_to_overlay)
-    record("howto-overlay [C]: forward Tab cycle never escapes to browser chrome", not escaped_chrome)
+    for key, label in (("Tab", "forward Tab"), ("Shift+Tab", "backward Shift+Tab")):
+        for _ in range(n + 3):
+            page.keyboard.press(key)
+            page.wait_for_timeout(15)
+            if page.evaluate("(() => { const a = document.activeElement; return !!a && (a.id === 'donomanaA11yBtn' || !!a.closest('#donomanaA11yPanel')); })()"):
+                reached_gear = True
+            if not has_focus(page):
+                escaped_chrome = True
+        record(f"howto-overlay [C]: {label} cycle stays in the overlay (never reaches the hidden gear/panel)",
+               not reached_gear and active_in_overlay(page))
+    record("howto-overlay [C]: Tab cycling never escapes to browser chrome", not escaped_chrome)
+    record("howto-overlay [C]: overlay still open after Tab cycling", overlay_open(page))
 
-    escaped_to_overlay = False
-    escaped_chrome = False
-    for _ in range(n + 3):
-        page.keyboard.press('Shift+Tab')
-        page.wait_for_timeout(15)
-        if not (active_in_panel(page) or page.evaluate("document.activeElement === document.getElementById('donomanaA11yBtn')")):
-            escaped_to_overlay = True
-        if not has_focus(page):
-            escaped_chrome = True
-    record("howto-overlay [C]: backward Shift+Tab cycle (overlay+panel open) stays in A11y panel", not escaped_to_overlay)
-    record("howto-overlay [C]: backward Shift+Tab cycle never escapes to browser chrome", not escaped_chrome)
-
-    spy = page.evaluate("window.__howtoSpy")
-    record(
-        "howto-overlay [C/GUARD]: overlay's own first/last .focus() never called during coexistence Tab cycling (ownership not reclaimed)",
-        spy["first"] == 0 and spy["last"] == 0,
-        spy,
-    )
-    record("howto-overlay [C]: overlay still open after full coexistence Tab cycling", overlay_open(page))
-
-    # Escape ownership: panel closes first, overlay remains; second Escape closes overlay.
+    # Escape closes the overlay (no panel to close first); the gear returns.
     page.keyboard.press('Escape')
     page.wait_for_timeout(150)
-    record("howto-overlay [C]: Escape (overlay+panel open) closes the panel only", not panel_open(page))
-    record("howto-overlay [C]: overlay remains open after panel-level Escape", overlay_open(page))
-
+    record("howto-overlay [C]: Escape closes the overlay", not overlay_open(page))
+    record("howto-overlay [C]: focus returns to donomanaHelpBtn after Escape", active_is_help_btn(page))
+    st = gear_state(page)
+    record("howto-overlay [C]: after Escape the gear is visible and hit-testable again",
+           st["gearVis"] == "visible" and st["gearHit"], st)
+    page.mouse.click(rect["x"], rect["y"])
+    page.wait_for_timeout(150)
+    record("howto-overlay [C]: after Escape a real click on the gear opens the settings panel", panel_open(page))
     page.keyboard.press('Escape')
     page.wait_for_timeout(150)
-    record("howto-overlay [C]: second Escape then closes the overlay itself", not overlay_open(page))
-    record("howto-overlay [C]: focus returns to donomanaHelpBtn after second Escape", active_is_help_btn(page))
+
+    # Close-button route returns the gear as well.
+    page.click("#donomanaHelpBtn")
+    page.wait_for_timeout(150)
+    page.click(".howto-close")
+    page.wait_for_timeout(150)
+    st = gear_state(page)
+    record("howto-overlay [C]: after the close button the gear is visible and hit-testable again",
+           (not overlay_open(page)) and st["gearVis"] == "visible" and st["gearHit"], st)
+    page.mouse.click(rect["x"], rect["y"])
+    page.wait_for_timeout(150)
+    record("howto-overlay [C]: after the close button a real click on the gear opens the settings panel", panel_open(page))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
 
 
 def run_phase_e_switch_scan(page):

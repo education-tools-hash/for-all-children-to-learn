@@ -27,6 +27,17 @@
 #       nazorin-print.html, which is explicitly out of scope / deferred
 #       to a separate Wave B and never touched by this Phase).
 #
+# SPEC CHANGE (2026-12-31, Nishio): for the three つかいかた (help) modals --
+# tokei helpModal, bosai help-modal, ongaku modal-help -- the common A11y gear
+# and panel are now HIDDEN while the help is open (html:has(#donomanaHelpBtn
+# [aria-expanded="true"]) ...{visibility:hidden}); settings cannot be opened
+# over an open help, and closing the help brings the gear back. For those
+# modals Phase C / the GUARD check below assert the NEW spec (hidden, no route
+# to settings, Escape closes the modal, gear returns and opens settings)
+# instead of the old coexistence behaviour. The record modals (shiritori2 /
+# janken record-modal-backdrop, tokei recordModal) are not help modals and
+# keep the unchanged coexistence checks.
+#
 # nazorin-print.html is NEVER referenced or loaded by this test file.
 #
 # This is Automated Verification only -- it is NOT a Real Device / User
@@ -76,6 +87,7 @@ APPS = {
                 "open_fn": "openHelp",
                 "close_fn": "closeHelp",
                 "modal_id": "helpModal",
+                "is_help": True,
                 "open_check": "classList",
                 "first_id": "helpModalTitle",
                 "last_id": "helpCloseBtn",
@@ -98,6 +110,7 @@ APPS = {
                 "open_fn": "openHelp",
                 "close_fn": "closeHelp",
                 "modal_id": "help-modal",
+                "is_help": True,
                 "open_check": "display",
                 "first_id": "help-modal-title",
                 "last_id": "help-close-btn",
@@ -111,6 +124,7 @@ APPS = {
                 "open_fn": "openHelp",
                 "close_fn": "closeHelp",
                 "modal_id": "modal-help",
+                "is_help": True,
                 "open_check": "active",
                 "first_id": "help-modal-title",
                 "last_id": "help-close-btn",
@@ -240,9 +254,55 @@ def run_phase_b(page, appname, modal):
     record(label + " [B]: Escape closes modal (modal-only, non-regression)", not modal_is_open(page, modal))
 
 
+def gear_state(page):
+    return page.evaluate(
+        "() => { const g = document.getElementById('donomanaA11yBtn'), p = document.getElementById('donomanaA11yPanel');"
+        " const r = g.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);"
+        " return { gearVis: getComputedStyle(g).visibility, panelVis: getComputedStyle(p).visibility,"
+        " gearHit: !!top && (top === g || g.contains(top)), ae: (document.getElementById('donomanaHelpBtn')||{getAttribute(){return null}}).getAttribute('aria-expanded') }; }"
+    )
+
+
+def run_phase_c_help(page, appname, modal):
+    """New spec for help modals: gear/panel hidden while open; closing restores them."""
+    label = "%s/%s" % (appname, modal["name"])
+    page.evaluate(modal["open_fn"] + "()")
+    page.wait_for_timeout(150)
+    assert modal_is_open(page, modal), "setup: help modal failed to open"
+    st = gear_state(page)
+    record(label + " [C-help]: gear and panel are hidden while the help is open", st["gearVis"] == "hidden" and st["panelVis"] == "hidden", st)
+    record(label + " [C-help]: gear is not hit-testable while the help is open", not st["gearHit"], st)
+    n = 12
+    reached_gear = False
+    escaped_chrome = False
+    for key in ('Tab', 'Shift+Tab'):
+        for _ in range(n):
+            page.keyboard.press(key)
+            page.wait_for_timeout(15)
+            if active_in_panel(page) or active_is_a11y_btn(page):
+                reached_gear = True
+            if not has_focus(page):
+                escaped_chrome = True
+    record(label + " [C-help]: Tab/Shift+Tab never reach the hidden gear/panel", not reached_gear)
+    record(label + " [C-help]: Tab cycling never escapes to browser chrome", not escaped_chrome)
+    record(label + " [C-help]: help still open after Tab cycling", modal_is_open(page, modal))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
+    record(label + " [C-help]: Escape closes the help", not modal_is_open(page, modal))
+    st = gear_state(page)
+    record(label + " [C-help]: after Escape the gear is visible and hit-testable again", st["gearVis"] == "visible" and st["gearHit"], st)
+    page.click("#donomanaA11yBtn")
+    page.wait_for_timeout(150)
+    record(label + " [C-help]: after Escape the gear opens the settings panel", panel_open(page))
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(100)
+
+
 def run_phase_c(page, appname, modal):
     """Simultaneous modal + panel open: the new Wave A coexistence coverage."""
     label = "%s/%s" % (appname, modal["name"])
+    if modal.get("is_help"):
+        return run_phase_c_help(page, appname, modal)
 
     page.evaluate(modal["open_fn"] + "()")
     page.wait_for_timeout(100)
@@ -321,6 +381,8 @@ def run_guard_effectiveness(page, appname, modal):
     the result.
     """
     label = "%s/%s" % (appname, modal["name"])
+    if modal.get("is_help"):
+        return  # help modals: the gear is hidden while open (see run_phase_c_help); no coexistence state to guard
 
     page.evaluate(modal["open_fn"] + "()")
     page.wait_for_timeout(80)
