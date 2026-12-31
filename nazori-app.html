@@ -3358,6 +3358,9 @@ function attachControlEvents() {
     hideStamp('stamp');
   });
   document.getElementById('doneBtn').addEventListener('click', async () => {
+    // 素早く2回押しても、自動送りの予約と完了カウントは1回分だけにする(800ms後に送りが走る間は、2回目の押下は何もしない)
+    if (doneAdvancePending) return;
+    doneAdvancePending = true;
     // 1. 今のキャンバスをキャプチャして文字ごとに保存
     const char = S.chars[S.currentCharIdx];
     const page = S.currentPage;
@@ -3376,8 +3379,9 @@ function attachControlEvents() {
 
     if (isLastPage && isLastChar) {
       // 3a. 全完了 → まとめて保存してからモーダル表示
-      await logSessionComplete('single');
+      try { await logSessionComplete('single'); } catch (err) { doneAdvancePending = false; throw err; }
       setTimeout(() => {
+        doneAdvancePending = false;
         hideStamp('stamp');
         S.doneChars.add(S.currentCharIdx); updateCharList();
         document.getElementById('completeModalBody').textContent =
@@ -3386,7 +3390,7 @@ function attachControlEvents() {
       }, 800);
     } else {
       // 3b. まだ続く → 通常の画面遷移
-      setTimeout(advanceSinglePage, 800);
+      setTimeout(() => { doneAdvancePending = false; advanceSinglePage(); }, 800);
     }
   });
   document.getElementById('prevBtn').addEventListener('click', () => {
@@ -3575,6 +3579,7 @@ function formatTime(iso) {
 let sessionId = null;
 let sessionStartTime = null;
 let sessionDoneCount = 0;
+let doneAdvancePending = false; // 「できた！」の自動送り(800ms)の予約が残っている間 true
 let sessionTotalCount = 0;
 // 各文字の「最後のできた」画像を保持する: { char, image }[]
 let sessionCharImages = [];

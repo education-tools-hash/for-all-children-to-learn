@@ -159,6 +159,10 @@
      preventDefault-timing race that a plain "wait for the move event" approach would hit. */
   .shape-btn { touch-action: none; }
   .shape-btn.dragging { opacity: .35; }
+  /* 押した瞬間(pointerdown)の合図。的の大きさは変えず、枠を濃く・太くするだけ(拡大・縮小・動きなし)。
+     選択済み(aria-pressed)の3px枠より一段濃い4px枠 + うすい色の面にして、押している最中だと分かるようにする。
+     指を離す・ドラッグに移る・キャンセルのいずれでも外れる(.dragging になると元の形は半透明になる)。 */
+  .shape-btn.pressing { background: rgba(0,169,157,.16); box-shadow: inset 0 0 0 4px var(--dm-color-primary-dark,#00857B); }
   .drag-proxy { transform: scale(1.08); box-shadow: 0 6px 16px rgba(0,0,0,.28); z-index: 1000; }
   /* KAP-1' User Review Fix: the +8% scale above was obscuring the board's target
      silhouette directly under the dragged piece ("選択した図形が大きくなり下絵が見えづ
@@ -3372,6 +3376,7 @@ function finishDragVisuals(ds) {
   document.querySelectorAll('.target-btn.target-snap').forEach(function(el) { el.classList.remove('target-snap'); });
   if (ds.originalEl) {
     ds.originalEl.classList.remove('dragging');
+    ds.originalEl.classList.remove('pressing');
     try { ds.originalEl.releasePointerCapture(ds.pointerId); } catch (e) {}
   }
 }
@@ -3383,7 +3388,7 @@ function cancelActiveDrag() {
   finishDragVisuals(ds);
 }
 
-function createDragProxy(originalEl) {
+function createDragProxy(originalEl, grabFx, grabFy) {
   var rect = originalEl.getBoundingClientRect();
   var proxy = originalEl.cloneNode(true);
   proxy.removeAttribute('id');
@@ -3401,8 +3406,12 @@ function createDragProxy(originalEl) {
   proxy.style.height = rect.height + 'px';
   proxy.style.margin = '0';
   proxy.style.pointerEvents = 'none'; // excluded from elementFromPoint() hit-testing
-  proxy._offsetX = rect.width / 2;
-  proxy._offsetY = rect.height / 2;
+  // つかんだ位置のずれを保つ: 押した点が形のどの割合の位置だったか(0〜1)を覚え、複製でも同じ割合の点をポインタに合わせる。
+  // 形の中心をつかんだときは従来どおり(中心がポインタ)。端をつかんでも、ドラッグが始まった瞬間に形が飛ばない。
+  proxy._grabFx = (typeof grabFx === 'number') ? grabFx : 0.5;
+  proxy._grabFy = (typeof grabFy === 'number') ? grabFy : 0.5;
+  proxy._offsetX = rect.width * proxy._grabFx;
+  proxy._offsetY = rect.height * proxy._grabFy;
   if (originalEl.classList.contains('puzzle-piece')) fitPuzzleDragProxy(proxy, originalEl);
   return proxy;
 }
@@ -3425,10 +3434,13 @@ function fitPuzzleDragProxy(proxy, originalEl) {
   var boxH = vh + parseFloat(ocs.paddingTop) + parseFloat(ocs.paddingBottom);
   proxy.style.width = boxW + 'px';
   proxy.style.height = boxH + 'px';
-  proxy._offsetX = boxW / 2;
-  proxy._offsetY = boxH / 2;
+  // 複製の大きさは下絵に合わせて変わるので、つかんだ「割合」の位置を新しい大きさに当てはめる。
+  proxy._offsetX = boxW * proxy._grabFx;
+  proxy._offsetY = boxH * proxy._grabFy;
   var bb = own.getBoundingClientRect();
-  proxy._puzzleFig = { w: bb.width, h: bb.height };
+  // figDX/figDY: 図形の中心から見た、ポインタ(つかんだ点)のずれ。重なり判定は「図形の中心」を基準にしているので、
+  // ずれがあっても、見えている図形の位置と判定が食い違わないよう、判定の基準点を図形の中心へ直す(判定の式・しきい値は無変更)。
+  proxy._puzzleFig = { w: bb.width, h: bb.height, dx: (proxy._grabFx - 0.5) * boxW, dy: (proxy._grabFy - 0.5) * boxH };
 }
 function positionDragProxy(proxy, clientX, clientY) {
   proxy.style.left = (clientX - proxy._offsetX) + 'px';
@@ -3457,6 +3469,8 @@ function updateDragHoverHighlight(clientX, clientY) {
 // 戻り値: { id: 選ばれた下絵の id か null, snapped: 吸い付き表示にするか }。
 function evaluatePuzzleDrop(ds, clientX, clientY) {
   var fig = ds.puzzleFig;
+  // 図形の中心 = ポインタ - つかんだ点のずれ(中心をつかんだときは dx=dy=0 で、従来と同じ)
+  clientX -= (fig.dx || 0); clientY -= (fig.dy || 0);
   var fx = clientX - fig.w / 2, fy = clientY - fig.h / 2;
   var figArea = fig.w * fig.h;
   var best = null, current = null;
@@ -3526,6 +3540,11 @@ function onShapePointerDown(e, shapeId) {
   var shape = task.shapes.filter(function(s) { return s.id === shapeId && !s.placed; })[0];
   if (!shape) return;
   dragState = { shapeId: shapeId, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: Date.now(), dragging: false, proxyEl: null, originalEl: e.currentTarget };
+  // 押した瞬間の合図(的の大きさは変えない)と、つかんだ位置(形の中での割合)の記録
+  var gr = e.currentTarget.getBoundingClientRect();
+  dragState.grabFx = gr.width > 0 ? Math.min(1, Math.max(0, (e.clientX - gr.left) / gr.width)) : 0.5;
+  dragState.grabFy = gr.height > 0 ? Math.min(1, Math.max(0, (e.clientY - gr.top) / gr.height)) : 0.5;
+  e.currentTarget.classList.add('pressing');
   // Claim pointer capture immediately, not lazily once the movement threshold is first
   // crossed (Phase26-G). Before capture is set, pointermove/pointerup route via normal
   // hit-testing at the pointer's current screen position. For a fast/long gesture toward
@@ -3544,8 +3563,9 @@ function onShapePointerMove(e) {
   if (!dragState.dragging) {
     if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return; // still just a tap-in-progress
     dragState.dragging = true;
+    dragState.originalEl.classList.remove('pressing');
     dragState.originalEl.classList.add('dragging');
-    dragState.proxyEl = createDragProxy(dragState.originalEl);
+    dragState.proxyEl = createDragProxy(dragState.originalEl, dragState.grabFx, dragState.grabFy);
     document.body.appendChild(dragState.proxyEl);
     dragState.puzzleFig = dragState.proxyEl._puzzleFig || null; // 「かたちでつくろう」のときだけ入る
     dragState.snapId = null;
