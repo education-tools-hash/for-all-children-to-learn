@@ -167,10 +167,17 @@
 
   .color-palette { display: flex; gap: var(--dm-space-2); flex-wrap: wrap; }
   .color-swatch {
-    width: 34px; height: 34px; border-radius: var(--dm-radius-circle); border: 3px solid transparent;
+    width: 44px; height: 44px; border-radius: var(--dm-radius-circle); border: 3px solid transparent;
     cursor: pointer; transition: transform 0.15s, border-color 0.15s;
   }
   .color-swatch:hover { transform: scale(1.15); }
+  /* うごきを すくなく(設定)。OSの「視差効果を減らす」と同じ扱いを、この教材の中だけで選べるようにする */
+  body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+  }
+  body.reduce-motion .page-btn:hover, body.reduce-motion .color-swatch:hover,
+  body.reduce-motion .color-swatch.selected { transform: none !important; }
   .color-swatch.selected { border-color: var(--ink); transform: scale(1.1); }
 
   .btn {
@@ -267,7 +274,7 @@
 
   .page-nav { display: flex; align-items: center; justify-content: center; gap: var(--dm-space-3); margin-top: var(--dm-space-3); }
   .page-btn {
-    width: 40px; height: 40px; border-radius: var(--dm-radius-circle); border: none; background: var(--ink); color: #fff;
+    width: 44px; height: 44px; border-radius: var(--dm-radius-circle); border: none; background: var(--ink); color: #fff;
     font-size: 1.2rem; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center;
   }
   .page-btn:hover { background: var(--peach); transform: scale(1.1); }
@@ -1339,6 +1346,18 @@ html[data-donomana-chrome-mode="hidden"][data-donomana-lock="on"] #donomanaChrom
       </div>
       <label class="stg-toggle">
         <input type="checkbox" id="stgSpeech" onchange="applySettings()">
+        <span class="stg-slider"></span>
+      </label>
+    </div>
+
+    <!-- うごきを すくなく(既定はオフ=これまでどおり。オンにすると、この教材の中の動き・拡大をへらす) -->
+    <div class="stg-row">
+      <div class="stg-label">
+        <div class="stg-name">🌀 うごきを すくなく</div>
+        <div class="stg-desc">動きや、ふくらむ表示をへらします</div>
+      </div>
+      <label class="stg-toggle">
+        <input type="checkbox" id="stgReduceMotion" onchange="applySettings()">
         <span class="stg-slider"></span>
       </label>
     </div>
@@ -2553,6 +2572,7 @@ const S = {
   practiceStyle: 'both',
   practiceMode: 'single',
   isDrawing: false,
+  touchId: null, // タッチで描いている指の identifier(マウスのときは null)
   lastX: 0, lastY: 0,
   activeCanvas: null,
 };
@@ -2636,6 +2656,7 @@ const settings = {
   switchScan:    false,
   scanInterval:  2,
   speech:        false,
+  reduceMotion:  false,
 };
 
 // 設定パネル開閉
@@ -2658,6 +2679,8 @@ function applySettings() {
   settings.switchScan   = document.getElementById('stgSwitchScan').checked;
   settings.scanInterval = +document.getElementById('stgScanInterval').value;
   settings.speech       = document.getElementById('stgSpeech').checked;
+  settings.reduceMotion = document.getElementById('stgReduceMotion').checked;
+  document.body.classList.toggle('reduce-motion', settings.reduceMotion);
 
   // 文字を大きく
   document.body.classList.toggle('large-text', settings.largeText);
@@ -3203,15 +3226,7 @@ function updateSingleView() {
 // 一文字モード 描画
 // =============================================
 function attachSingleCanvasEvents() {
-  const dc = document.getElementById('drawCanvas');
-  const on = (type, fn) => dc.addEventListener(type, fn, type.startsWith('touch')?{passive:false}:undefined);
-  on('mousedown',  e => startDraw(dc,e));
-  on('mousemove',  e => { if(S.isDrawing && S.activeCanvas===dc) continueDraw(dc,e); });
-  on('mouseup',    () => endDraw());
-  on('mouseleave', () => endDraw());
-  on('touchstart', e => { e.preventDefault(); startDraw(dc,e.touches[0]); });
-  on('touchmove',  e => { e.preventDefault(); if(S.isDrawing && S.activeCanvas===dc) continueDraw(dc,e.touches[0]); });
-  on('touchend',   () => endDraw());
+  attachDrawEvents(document.getElementById('drawCanvas'));
 }
 
 // =============================================
@@ -3256,15 +3271,42 @@ function makeCell(char, cs) {
 }
 
 function attachCellEvents(canvas) {
+  attachDrawEvents(canvas);
+}
+
+// 一文字・続けて書く、どちらのマスでも同じ描画の入力。
+//  ・マウス: 押したまま枠の外へ出ても線を終えない。枠の外で離したら(document の mouseup)終える。押したまま戻ってきたら、戻った点から続きを描く。
+//    枠の外で離してから戻ってきた(ボタンが離れている)場合は、そこで終える。
+//  ・タッチ: 最初に触れた指(identifier)だけで描く。あとから触れた指は無視し、その指が離れても線は終えない。
+//    最初の指が離れたとき、または touchcancel(システムの取り消し)で終える。
+function attachDrawEvents(canvas) {
   const on = (type,fn) => canvas.addEventListener(type, fn, type.startsWith('touch')?{passive:false}:undefined);
-  on('mousedown',  e => startDraw(canvas,e));
+  on('mousedown',  e => { S.touchId = null; startDraw(canvas,e); });
   on('mousemove',  e => { if(S.isDrawing && S.activeCanvas===canvas) continueDraw(canvas,e); });
   on('mouseup',    () => endDraw());
-  on('mouseleave', () => endDraw());
-  on('touchstart', e => { e.preventDefault(); startDraw(canvas,e.touches[0]); });
-  on('touchmove',  e => { e.preventDefault(); if(S.isDrawing && S.activeCanvas===canvas) continueDraw(canvas,e.touches[0]); });
-  on('touchend',   () => endDraw());
+  on('mouseenter', e => {
+    if (!(S.isDrawing && S.activeCanvas===canvas && S.touchId===null)) return;
+    if (e.buttons & 1) { const {x,y}=getPos(canvas,e); S.lastX=x; S.lastY=y; } else endDraw();
+  });
+  on('touchstart', e => {
+    e.preventDefault();
+    if (S.isDrawing) return; // 2本目以降の指は、描画に使わない
+    const t = e.changedTouches[0]; S.touchId = t.identifier; startDraw(canvas,t);
+  });
+  on('touchmove',  e => {
+    e.preventDefault();
+    if (!(S.isDrawing && S.activeCanvas===canvas)) return;
+    const t = Array.from(e.touches).find(x => x.identifier===S.touchId);
+    if (t) continueDraw(canvas,t);
+  });
+  const finishTouch = e => {
+    if (S.isDrawing && S.touchId !== null && Array.from(e.changedTouches).some(x => x.identifier===S.touchId)) { endDraw(); S.touchId = null; }
+  };
+  on('touchend',    finishTouch);
+  on('touchcancel', finishTouch);
 }
+// マウスを、枠の外(ページのどこか)で離したときも、描いている線を終える
+document.addEventListener('mouseup', () => { if (S.isDrawing && S.touchId === null) endDraw(); });
 
 // =============================================
 // 汎用描画

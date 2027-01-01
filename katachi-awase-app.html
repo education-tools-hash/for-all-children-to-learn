@@ -2154,6 +2154,10 @@ var session = null; // {total, current, startedAt} — Level2/3 only; single sou
 var task = null; // canonical state for the CURRENT problem (1 problem = 1 full shape/target set)
 var phase = 'waitingShape'; // 'waitingShape' | 'waitingTarget' | 'feedback'
 var feedbackTimeoutId = null;
+// 正解・不正解のあとの待ち時間(feedbackTimeoutId)の中身を覚えておき、子どもが次の操作をしたら、表示と読み上げが済んでいれば、待たずに次へ進める。
+var feedbackAdvance = null;      // 待ったあとにやる処理(早めに進めるときも、そのまま呼ぶ)。最後の1つを置いたときの完成待ちなど、飛ばさない待ちは null
+var feedbackShownAt = 0;
+var FEEDBACK_MIN_MS = 300;       // 「もういちど」「ぴったり！」の文字を、最低この間は見せる
 
 /* =====================================================================
    TTS
@@ -2765,8 +2769,27 @@ function buildPuzzleTask(pattern) {
 /* =====================================================================
    rendering
 ===================================================================== */
+// 選ぶたびに画面(形と的のボタン)を作り直すため、キーボード/VoiceOverのフォーカスが消えて先頭へ戻っていた。
+// 作り直す前にフォーカスしていた形・的を覚え、作り直したあと、同じ id のボタンへフォーカスを戻す(スイッチ走査は、この後の refreshSwitchScanItems が従来どおり位置を決める)。
+function captureTrayFocus() {
+  var a = document.activeElement;
+  if (!a || a === document.body || !a.closest) return null;
+  var b = a.closest('.shape-btn, .target-btn');
+  if (!b || !(shapesTray.contains(b) || targetsTray.contains(b))) return null;
+  return b.classList.contains('shape-btn') ? { kind: 'shape', id: b.dataset.shapeId } : { kind: 'target', id: b.dataset.targetId };
+}
+function restoreTrayFocus(f) {
+  if (!f || !f.id) return;
+  var sel = (f.kind === 'shape' ? '#shapesTray .shape-btn[data-shape-id="' : '#targetsTray .target-btn[data-target-id="') + f.id + '"]';
+  var el = document.querySelector(sel);
+  if (el && !el.disabled && document.activeElement !== el) { try { el.focus({ preventScroll: true }); } catch (err) {} }
+}
 function renderTask() {
-  if (currentConcept === 'puzzle') { renderPuzzleTask(); return; }
+  var f = captureTrayFocus();
+  if (currentConcept === 'puzzle') { renderPuzzleTask(); } else { renderTaskInner(); }
+  restoreTrayFocus(f);
+}
+function renderTaskInner() {
   shapesTray.innerHTML = '';
   targetsTray.innerHTML = '';
   if (!task) return;
@@ -3277,6 +3300,7 @@ function selectShapeFresh(shapeId, inputMethod, startedAtOverride) {
 // wrong-target branch records a mistake, so changing your mind is never logged as one.
 function onShapeActivate(shapeId, inputMethod) {
   if (!task) return;
+  if (phase === 'feedback') { var t0 = task; if (!skipFeedbackIfReady() || task !== t0) return; } // 待ち時間の途中でも、表示と読み上げが済んでいれば受け付ける
   if (phase !== 'waitingShape' && phase !== 'waitingTarget') return; // feedback: no shape candidates
   var shape = task.shapes.filter(function(s) { return s.id === shapeId && !s.placed; })[0];
   if (!shape) return;
@@ -3295,6 +3319,7 @@ function onShapeActivate(shapeId, inputMethod) {
 }
 
 function onTargetActivate(targetId, inputMethod) {
+  if (task && phase === 'feedback') { var t0 = task; if (!skipFeedbackIfReady() || task !== t0) return; }
   if (!task || phase !== 'waitingTarget') return;
   var shapeId = task.selectedShapeId;
   var shape = task.shapes.filter(function(s) { return s.id === shapeId; })[0];
@@ -3536,15 +3561,24 @@ function onShapePointerDown(e, shapeId) {
   // dragState stuck non-null (blocking all future drags via the guard above) and the
   // proxy — appended directly to document.body, untouched by the tray rebuild —
   // orphaned on screen. This is the consecutive-drag freeze reported in Phase26-G.
+  // 待ち時間の途中でも、表示と読み上げが済んでいれば、先に待ちを切り上げて(画面を作り直して)から、新しい形のボタンでつかみ始める
+  // (作り直す前の古いボタンは捨てられるので、つかむ相手は、同じ id の新しいボタンへ付け替える)。
+  var hostEl = e.currentTarget;
+  if (phase === 'feedback') {
+    var t0 = task;
+    if (!skipFeedbackIfReady() || task !== t0) return;
+    hostEl = shapesTray.querySelector('.shape-btn[data-shape-id="' + shapeId + '"]');
+    if (!hostEl) return;
+  }
   if (phase !== 'waitingShape' && phase !== 'waitingTarget') return;
   var shape = task.shapes.filter(function(s) { return s.id === shapeId && !s.placed; })[0];
   if (!shape) return;
-  dragState = { shapeId: shapeId, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: Date.now(), dragging: false, proxyEl: null, originalEl: e.currentTarget };
+  dragState = { shapeId: shapeId, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: Date.now(), dragging: false, proxyEl: null, originalEl: hostEl };
   // 押した瞬間の合図(的の大きさは変えない)と、つかんだ位置(形の中での割合)の記録
-  var gr = e.currentTarget.getBoundingClientRect();
+  var gr = hostEl.getBoundingClientRect();
   dragState.grabFx = gr.width > 0 ? Math.min(1, Math.max(0, (e.clientX - gr.left) / gr.width)) : 0.5;
   dragState.grabFy = gr.height > 0 ? Math.min(1, Math.max(0, (e.clientY - gr.top) / gr.height)) : 0.5;
-  e.currentTarget.classList.add('pressing');
+  hostEl.classList.add('pressing');
   // Claim pointer capture immediately, not lazily once the movement threshold is first
   // crossed (Phase26-G). Before capture is set, pointermove/pointerup route via normal
   // hit-testing at the pointer's current screen position. For a fast/long gesture toward
@@ -3555,7 +3589,7 @@ function onShapePointerDown(e, shapeId) {
   // .target-btn, which has no matching handler), stranding dragState permanently and
   // blocking every future drag via the guard above. Capturing here guarantees every event
   // for this gesture keeps reaching originalEl regardless of how far/fast the pointer moves.
-  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+  try { hostEl.setPointerCapture(e.pointerId); } catch (err) {}
 }
 function onShapePointerMove(e) {
   if (!dragState || e.pointerId !== dragState.pointerId) return;
@@ -3649,15 +3683,17 @@ function handleWrongPlacement(shape, wrongTarget) {
   resetDwellState();
   if (scanMode) refreshSwitchScanItems(); // feedback: 0 learning candidates
   var capturedTask = task;
-  feedbackTimeoutId = setTimeout(function() {
-    feedbackTimeoutId = null;
+  var advanceWrong = function() {
+    feedbackTimeoutId = null; feedbackAdvance = null;
     if (task !== capturedTask) return; // level/question-count change or restart superseded this task
     phase = 'waitingTarget'; // selected shape is retained; only the target step retries
     feedbackText.textContent = '';
     resetDwellState();
     renderTask();
     if (scanMode) refreshSwitchScanItems();
-  }, effMs(1000));
+  };
+  feedbackAdvance = advanceWrong; feedbackShownAt = Date.now();
+  feedbackTimeoutId = setTimeout(advanceWrong, effMs(1000));
 }
 
 function handleCorrectPlacement(shape, targetId) {
@@ -3711,8 +3747,8 @@ function handleCorrectPlacement(shape, targetId) {
   if (scanMode) refreshSwitchScanItems();
 
   var capturedTask = task;
-  feedbackTimeoutId = setTimeout(function() {
-    feedbackTimeoutId = null;
+  var advanceRight = function() {
+    feedbackTimeoutId = null; feedbackAdvance = null;
     if (task !== capturedTask) return;
     feedbackText.textContent = '';
     if (allPlaced) {
@@ -3723,7 +3759,10 @@ function handleCorrectPlacement(shape, targetId) {
       renderTask();
       if (scanMode) refreshSwitchScanItems();
     }
-  }, effMs(level === 1 ? 700 : 900));
+  };
+  // 最後の1つを置いたあとの待ち(次の問題・完成の画面へ進む)は、そのまま待つ。まだ残りがあるときだけ、早めに進められる。
+  feedbackAdvance = allPlaced ? null : advanceRight; feedbackShownAt = Date.now();
+  feedbackTimeoutId = setTimeout(advanceRight, effMs(level === 1 ? 700 : 900));
 }
 
 function onProblemComplete() {
@@ -3759,6 +3798,18 @@ function onSessionComplete() {
 
 function clearPendingFeedback() {
   if (feedbackTimeoutId) { clearTimeout(feedbackTimeoutId); feedbackTimeoutId = null; }
+  feedbackAdvance = null;
+}
+// 待ち時間の途中で子どもが操作したとき、文字を最低限見せ終え、読み上げも終わっていれば、待ちを切り上げて次の状態へ進める(true)。
+// まだなら何もしない(false: これまでどおり、その操作は受け付けない)。読み上げが途中で切れることはない。
+function skipFeedbackIfReady() {
+  if (phase !== 'feedback' || !feedbackAdvance || !feedbackTimeoutId) return false;
+  if (Date.now() - feedbackShownAt < FEEDBACK_MIN_MS) return false;
+  try { if (window.speechSynthesis && window.speechSynthesis.speaking) return false; } catch (err) {}
+  var fn = feedbackAdvance;
+  clearTimeout(feedbackTimeoutId);
+  fn();
+  return true;
 }
 
 conceptBtns.forEach(function(b) { b.addEventListener('click', function() { setConcept(b.dataset.concept); }); });
