@@ -47,7 +47,8 @@
  *   介入対象・REQUIRED_PRECACHE_URLSの両方が参照する単一のSource of Truth
  *   とする(手書きの重複を避ける)。
  *
- * Pilot allowlist(この4ページ+トップのみ、他ページの挙動は変えない、§9/§10):
+ * Pilot allowlist(トップ+下記の教材ページのみ、他ページの挙動は変えない、§9/§10。
+ *   オフライン束Bで教材7本が増えた。正しい一覧は下の PILOT_PATHS / PILOT_DETAIL_PATHS):
  *   /            (App Shell、既存トップページ)
  *   /learning-records.html
  *   /janken-app.html
@@ -63,7 +64,7 @@
 'use strict';
 
 /* precache-build: 自動挿入 (generate.js) */
-var PRECACHE_BUILD_ID = '953ab8260166';
+var PRECACHE_BUILD_ID = 'dd60c505ec3f';
 var GENERATED_PRECACHE_SCRIPTS = [
   '/assets/js/bosai-record-detail.js',
   '/assets/js/cashless-record-detail.js',
@@ -82,6 +83,7 @@ var GENERATED_PRECACHE_SCRIPTS = [
   '/assets/js/mogura-tataki-record-detail.js',
   '/assets/js/nazori-record-detail.js',
   '/assets/js/okane-record-detail.js',
+  '/assets/js/process-record-viewer.js',
   '/assets/js/pwa-register.js',
   '/assets/js/record-dashboard-foundation.js',
   '/assets/js/record-dashboard-ui.js',
@@ -111,15 +113,37 @@ var RUNTIME_CACHE = 'donomana-runtime-v1';
 var CACHE_PREFIX = 'donomana-';
 
 // Network First + runtime cache対象のnavigation先(§9のPilot allowlist)。
-// 「Pilotページ」の意味そのもの(教材本体4ページ)は変更しない -- handleSubResource()
-// の「このsub-resourceはPilotページから読み込まれたか」判定は今後もこの4ページ
-// のみを基準にする(T9-C6で広げない、変更なし)。
-var PILOT_PATHS = ['/', '/learning-records.html', '/janken-app.html', '/tokei-app.html'];
+// 「Pilotページ」= 教材本体のページ。handleSubResource() の「このsub-resourceはPilotページ
+// から読み込まれたか」判定の基準になる(詳細ページは、束Bで別に加えた -- 下記参照)。
+// オフライン束B: 教材7本(かたちをあわせよう・くらべよう・さわってひろがる・しりとり・すうじ・カップゲーム・マッチング)を加えた。
+var PILOT_PATHS = [
+  '/',
+  '/learning-records.html',
+  '/janken-app.html',
+  '/tokei-app.html',
+  '/katachi-awase-app.html',
+  '/kurabeyou-app.html',
+  '/sawatte-hirogaru-app.html',
+  '/shiritori2.html',
+  '/suji-manabou.html',
+  '/cup_game.html',
+  '/matching-app.html'
+];
 
 // T9-C6: Top(index.html)のapp cardはPilotアプリ本体ではなくdetail pageへ
 // linkする(generate.jsが生成するapp-details/*.html)。learning-records.html
 // はTopから直接linkされるため対象外(直接linkの教材が増えた場合のみ追記)。
-var PILOT_DETAIL_PATHS = ['/app-details/janken-app-detail.html', '/app-details/tokei-app-detail.html'];
+var PILOT_DETAIL_PATHS = [
+  '/app-details/janken-app-detail.html',
+  '/app-details/tokei-app-detail.html',
+  '/app-details/katachi-awase-app-detail.html',
+  '/app-details/kurabeyou-app-detail.html',
+  '/app-details/sawatte-hirogaru-app-detail.html',
+  '/app-details/shiritori2-detail.html',
+  '/app-details/suji-manabou-detail.html',
+  '/app-details/cup_game-detail.html',
+  '/app-details/matching-app-detail.html'
+];
 
 // Offline Navigation Contract(T9-C6)のSource of Truth: 「Topから通常のUI
 // 導線だけで実際に到達できる、offline対応が必要な全navigation先」。
@@ -137,8 +161,8 @@ function isNavigablePilotPath(pathname) {
 
 // Pilot Offline Contract(T9-C4)+Offline Navigation Contract(T9-C6)の対象
 // asset。install完了時点でこの全件がcacheされていなければ、install自体を
-// 失敗させる(下記install handler参照)。PILOT_NAVIGABLE_PATHS(教材本体4
-// ページ+必須detail中間ページ2件)+その専用JSのみ。他31アプリ・画像は
+// 失敗させる(下記install handler参照)。PILOT_NAVIGABLE_PATHS(教材本体+
+// 必須detail中間ページ)+その専用JSのみ。対象外の教材・詳細ページの画像は
 // 一切含めない(Full Site Precacheではない、非Pilot isolationを維持)。
 // 専用JSは、手書きせず、これらのページが読み込むスクリプトから generate.js が生成する
 // (GENERATED_PRECACHE_SCRIPTS)。learning-records.htmlの記録用JS(*-record-detail.js等)も含む
@@ -318,7 +342,9 @@ function handleSubResource(event, req) {
       if (clientUrl) {
         try {
           var clientPath = new URL(clientUrl).pathname;
-          fromPilotPage = isPilotPath(clientPath);
+          // オフライン束B: 詳細ページ(icon・紹介画像を読む)も「対象ページ」として扱い、そこから読まれた
+          // 同一サイトの部品は、オンラインで開いたときに訪問時キャッシュへ保存する(事前キャッシュの必須には入れない)。
+          fromPilotPage = isPilotPath(clientPath) || isNavigablePilotPath(clientPath);
         } catch (e) {
           fromPilotPage = false;
         }

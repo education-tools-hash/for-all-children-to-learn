@@ -138,7 +138,7 @@ async function cleanupScenario(browser, origin) {
   check('S10 事前キャッシュの取得は、HTTPキャッシュを経由しない(cache:reload)', /new Request\(url, \{ cache: 'reload' \}\)/.test(sw.text) && (sw.text.match(/cache\.add\(freshRequest\(url\)\)/g) || []).length === 2);
   check('S11 必須の一覧(REQUIRED_PRECACHE_URLS)は、対象ページ+生成したスクリプトだけ', /var REQUIRED_PRECACHE_URLS = PILOT_NAVIGABLE_PATHS\.concat\(GENERATED_PRECACHE_SCRIPTS\);/.test(sw.text));
   check('S11b 事前キャッシュの一覧には、トップ(/)が残っている。トップが読むスクリプトも一覧に残っている', sw.pilot.includes('/') && localScripts(ROOT, 'index.html').every(u => sw.gen.includes(u)) && localScripts(ROOT, 'index.html').length >= 1, { pilot: sw.pilot, top: localScripts(ROOT, 'index.html') });
-  check('S12 対象ページ(Pilot)は、これまでと同じ4ページ+詳細2件のまま(増やしていない)', JSON.stringify(sw.pilot) === JSON.stringify(['/', '/learning-records.html', '/janken-app.html', '/tokei-app.html']) && sw.detail.length === 2, { pilot: sw.pilot, detail: sw.detail });
+  check('S12 束Aの対象(トップ・学習のきろく・じゃんけん・とけい、詳細2件)が、束Bで教材7本を加えた後も、一覧の先頭にそのまま残っている', JSON.stringify(sw.pilot.slice(0, 4)) === JSON.stringify(['/', '/learning-records.html', '/janken-app.html', '/tokei-app.html']) && sw.detail.slice(0, 2).join() === '/app-details/janken-app-detail.html,/app-details/tokei-app-detail.html', { pilot: sw.pilot, detail: sw.detail });
   check('S13 記録・設定の保存には触れない(localStorage/indexedDB を service-worker.js が呼ばない)', !/localStorage|indexedDB|sessionStorage/.test(sw.text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
   // 再生成の確認(コピーの上で実行。本体は触らない)
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obA-'));
@@ -148,8 +148,8 @@ async function cleanupScenario(browser, origin) {
     const id0 = readSw(tmp).buildId;
     check('S14 再生成しても service-worker.js が変わらない(冪等)・本体の値と同じ', a1 === a2 && a1 === sw.text && id0 === sw.buildId, { id0, id: sw.buildId });
     // 対象外を変えても、名前は変わらない(毎回作り直さない)
-    fs.appendFileSync(path.join(tmp, 'katachi-awase-app.html'), '\n<!-- x -->\n'); gen(tmp);
-    check('S15 対象外のファイル(katachi-awase-app.html)を変えても、名前は変わらない', readSw(tmp).buildId === sw.buildId, readSw(tmp).buildId);
+    fs.appendFileSync(path.join(tmp, 'nazori-app.html'), '\n<!-- x -->\n'); gen(tmp);
+    check('S15 対象外のファイル(nazori-app.html)を変えても、名前は変わらない', readSw(tmp).buildId === sw.buildId, readSw(tmp).buildId);
     // トップ(index.html)だけを変えても、名前も service-worker.js も変わらない(更新履歴・お知らせだけの変更で更新表示を出さないため)
     const idxPath = path.join(tmp, 'index.html'); const idxOrig = fs.readFileSync(idxPath);
     fs.appendFileSync(idxPath, '\n<!-- changelog-only change -->\n'); gen(tmp);
