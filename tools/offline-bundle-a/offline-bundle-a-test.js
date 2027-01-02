@@ -40,7 +40,8 @@ function readSw(root) {
 function expectedBuildId(root) {
   const sw = readSw(root);
   const toFile = u => (u === '/' ? 'index.html' : u.replace(/^\//, ''));
-  const urls = [...new Set(sw.pilot.concat(sw.detail, sw.gen, sw.optional))].sort();
+  // トップ(index.html。一覧では '/')の内容は入力から除く: 更新履歴・お知らせだけの変更で「新しいバージョンがあります」を出さないため
+  const urls = [...new Set(sw.pilot.concat(sw.detail, sw.gen, sw.optional))].sort().filter(u => toFile(u) !== 'index.html');
   const lines = urls.map(u => u + '\0' + sha(fs.readFileSync(path.join(root, toFile(u)))));
   return sha(lines.join('\n')).slice(0, 12);
 }
@@ -136,6 +137,7 @@ async function cleanupScenario(browser, origin) {
   check('S9 一覧は重複がなく、並びが決まっている(生成のたびに差分が出ない)', new Set(sw.gen).size === sw.gen.length && JSON.stringify(sw.gen) === JSON.stringify([...sw.gen].sort()));
   check('S10 事前キャッシュの取得は、HTTPキャッシュを経由しない(cache:reload)', /new Request\(url, \{ cache: 'reload' \}\)/.test(sw.text) && (sw.text.match(/cache\.add\(freshRequest\(url\)\)/g) || []).length === 2);
   check('S11 必須の一覧(REQUIRED_PRECACHE_URLS)は、対象ページ+生成したスクリプトだけ', /var REQUIRED_PRECACHE_URLS = PILOT_NAVIGABLE_PATHS\.concat\(GENERATED_PRECACHE_SCRIPTS\);/.test(sw.text));
+  check('S11b 事前キャッシュの一覧には、トップ(/)が残っている。トップが読むスクリプトも一覧に残っている', sw.pilot.includes('/') && localScripts(ROOT, 'index.html').every(u => sw.gen.includes(u)) && localScripts(ROOT, 'index.html').length >= 1, { pilot: sw.pilot, top: localScripts(ROOT, 'index.html') });
   check('S12 対象ページ(Pilot)は、これまでと同じ4ページ+詳細2件のまま(増やしていない)', JSON.stringify(sw.pilot) === JSON.stringify(['/', '/learning-records.html', '/janken-app.html', '/tokei-app.html']) && sw.detail.length === 2, { pilot: sw.pilot, detail: sw.detail });
   check('S13 記録・設定の保存には触れない(localStorage/indexedDB を service-worker.js が呼ばない)', !/localStorage|indexedDB|sessionStorage/.test(sw.text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
   // 再生成の確認(コピーの上で実行。本体は触らない)
@@ -148,6 +150,25 @@ async function cleanupScenario(browser, origin) {
     // 対象外を変えても、名前は変わらない(毎回作り直さない)
     fs.appendFileSync(path.join(tmp, 'katachi-awase-app.html'), '\n<!-- x -->\n'); gen(tmp);
     check('S15 対象外のファイル(katachi-awase-app.html)を変えても、名前は変わらない', readSw(tmp).buildId === sw.buildId, readSw(tmp).buildId);
+    // トップ(index.html)だけを変えても、名前も service-worker.js も変わらない(更新履歴・お知らせだけの変更で更新表示を出さないため)
+    const idxPath = path.join(tmp, 'index.html'); const idxOrig = fs.readFileSync(idxPath);
+    fs.appendFileSync(idxPath, '\n<!-- changelog-only change -->\n'); gen(tmp);
+    check('S15b トップ(index.html)だけを変えても、ビルドIDも service-worker.js の中身も変わらない(更新履歴・お知らせだけの変更で更新表示を出さない)', readSw(tmp).buildId === sw.buildId && readSw(tmp).text === sw.text, readSw(tmp).buildId);
+    fs.writeFileSync(idxPath, idxOrig); gen(tmp);
+    // トップを除くのは index.html だけ: ほかの対象の内容を変えれば、名前が変わる(更新表示が出る)
+    for (const f of ['offline.html', 'site.webmanifest', 'janken-app.html', 'tokei-app.html', 'assets/js/pwa-register.js', 'assets/js/record-dashboard-ui.js']) {
+      const fp = path.join(tmp, f); const fo = fs.readFileSync(fp);
+      fs.appendFileSync(fp, f.endsWith('.webmanifest') ? '\n' : '\n<!-- x -->\n'); gen(tmp);
+      check('S15c ' + f + ' を変えると、ビルドIDが変わる(トップ以外は入力に残っている)', readSw(tmp).buildId !== sw.buildId, readSw(tmp).buildId);
+      fs.writeFileSync(fp, fo); gen(tmp);
+    }
+    // 詳細ページは generate.js が apps-data.json から作るため、元データ(じゃんけんの説明)を変えて、詳細ページが変わったときにビルドIDが変わることを確かめる
+    { const ap = path.join(tmp, 'apps-data.json'); const ao = fs.readFileSync(ap, 'utf8'); const j = JSON.parse(ao);
+      const jk = (Array.isArray(j) ? j : j.apps).find(a => a.id === 'janken-app'); jk.summary = jk.summary + '（変更）';
+      fs.writeFileSync(ap, JSON.stringify(j, null, 2)); gen(tmp);
+      check('S15c app-details/janken-app-detail.html(詳細ページ)が変わると、ビルドIDが変わる', readSw(tmp).buildId !== sw.buildId, readSw(tmp).buildId);
+      fs.writeFileSync(ap, ao); gen(tmp); }
+    check('S15d 元に戻すと、ビルドIDも service-worker.js も元に戻る', readSw(tmp).buildId === sw.buildId && readSw(tmp).text === sw.text);
     // 対象の中身を変えると、名前が変わる
     const target = path.join(tmp, 'assets/js/janken-record-detail.js'); const orig = fs.readFileSync(target);
     fs.appendFileSync(target, '\n/* changed */\n'); gen(tmp); const id1 = readSw(tmp).buildId;
@@ -213,10 +234,20 @@ async function cleanupScenario(browser, origin) {
     // ---- 変更前で再現する(検出力) ----
     if (base) {
       const bsw = readSw(BASE);
+      if (bsw.buildId) {
+        // 変更前がビルドID方式(束Aの追加コミット前)の場合: index.html だけの変更でビルドIDが変わることを再現する
+        const btmp = fs.mkdtempSync(path.join(os.tmpdir(), 'obAb-'));
+        try {
+          copyTree(BASE, btmp); gen(btmp); const bid0 = readSw(btmp).buildId;
+          fs.appendFileSync(path.join(btmp, 'index.html'), '\n<!-- changelog-only change -->\n'); gen(btmp);
+          check('[変更前] index.html だけを変えても、ビルドIDが変わる(更新表示が出てしまう)', readSw(btmp).buildId !== bid0, { bid0, after: readSw(btmp).buildId });
+        } finally { fs.rmSync(btmp, { recursive: true, force: true }); }
+      } else {
       const bf = await freshDeviceScenario(browser, base.origin);
       check('[変更前] 事前キャッシュの名前は donomana-shell-v1 の固定値', bf.keys.includes('donomana-shell-v1') && !bsw.buildId, bf.keys);
       check('[変更前] 事前キャッシュに、この28本が入っていない', !!bf.shellUrls.length && extra.every(u => !bf.shellUrls.includes(u)), bf.shellUrls.length);
       check('[変更前] 「準備完了」は true なのに、新しい端末のオフラインではスクリプトが28本欠ける', bf.offlineReady && bf.offlineReady.offlineReady === true && bf.missingJs.length === 28, { ready: bf.offlineReady, missing: bf.missingJs.length });
+      }
     }
   } finally { await browser.close(); cur.s.close(); if (base) base.s.close(); }
   console.log('合格 ' + pass + ' / 不合格 ' + fail);

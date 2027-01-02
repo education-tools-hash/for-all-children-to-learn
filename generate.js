@@ -4334,6 +4334,12 @@ function injectServiceWorkerPrecacheBuild() {
   for (const url of all) {
     const file = toFile(url);
     if (!fs.existsSync(file)) throw new Error('事前キャッシュ対象のファイルがありません: ' + url);
+    // トップページ(index.html。事前キャッシュ一覧では '/' で表す)の内容は、ビルドIDのハッシュ入力から除く。
+    // 理由: トップは更新履歴・お知らせの変更だけでほぼ毎日変わり、そのたびに「新しいバージョンがあります」の
+    // 更新表示が出てしまうため。事前キャッシュの一覧(pages/scriptList)にはトップも、トップが読むスクリプトも残す。
+    // 除くのは index.html だけ(教材・詳細ページ・learning-records・offline.html・manifest・スクリプトは入力に残す)。
+    // 制約: トップだけが変わった場合、オフラインのトップは古いまま残りうる(オンラインで開けば訪問時キャッシュが更新される)。
+    if (file === 'index.html') continue;
     lines.push(url + '\0' + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
   }
   const buildId = crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 12);

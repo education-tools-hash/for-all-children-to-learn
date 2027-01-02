@@ -63,7 +63,7 @@
 'use strict';
 
 /* precache-build: 自動挿入 (generate.js) */
-var PRECACHE_BUILD_ID = '46c970944d6b';
+var PRECACHE_BUILD_ID = '953ab8260166';
 var GENERATED_PRECACHE_SCRIPTS = [
   '/assets/js/bosai-record-detail.js',
   '/assets/js/cashless-record-detail.js',
