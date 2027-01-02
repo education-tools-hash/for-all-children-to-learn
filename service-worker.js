@@ -62,9 +62,52 @@
  */
 'use strict';
 
-var VERSION = 'v1';
-var SHELL_CACHE = 'donomana-shell-' + VERSION;
-var RUNTIME_CACHE = 'donomana-runtime-' + VERSION;
+/* precache-build: 自動挿入 (generate.js) */
+var PRECACHE_BUILD_ID = '46c970944d6b';
+var GENERATED_PRECACHE_SCRIPTS = [
+  '/assets/js/bosai-record-detail.js',
+  '/assets/js/cashless-record-detail.js',
+  '/assets/js/cup-game-record-detail.js',
+  '/assets/js/directions-record-detail.js',
+  '/assets/js/dotchiga-ii-record-detail.js',
+  '/assets/js/janken-record-detail.js',
+  '/assets/js/junban-record-detail.js',
+  '/assets/js/kana-record-detail.js',
+  '/assets/js/kana-record-trace-renderer.js',
+  '/assets/js/katachi-awase-record-detail.js',
+  '/assets/js/kurabeyou-record-detail.js',
+  '/assets/js/matching-record-detail.js',
+  '/assets/js/miru-hirogaru-record-detail.js',
+  '/assets/js/mitsukete-record-detail.js',
+  '/assets/js/mogura-tataki-record-detail.js',
+  '/assets/js/nazori-record-detail.js',
+  '/assets/js/okane-record-detail.js',
+  '/assets/js/pwa-register.js',
+  '/assets/js/record-dashboard-foundation.js',
+  '/assets/js/record-dashboard-ui.js',
+  '/assets/js/record-trace-renderer.js',
+  '/assets/js/register-record-detail.js',
+  '/assets/js/ringo-potton-record-detail.js',
+  '/assets/js/sakana-tsuri-record-detail.js',
+  '/assets/js/sawatte-hirogaru-record-detail.js',
+  '/assets/js/shiritori2-record-detail.js',
+  '/assets/js/sst-record-detail.js',
+  '/assets/js/sugoroku-record-detail.js',
+  '/assets/js/suji-record-detail.js',
+  '/assets/js/timetable-record-detail.js',
+  '/assets/js/tokei-record-detail.js'
+];
+/* /precache-build */
+
+// オフライン束A: SHELL_CACHE(事前キャッシュ)の名前は、事前キャッシュ対象ファイルの内容から
+// generate.js が決める PRECACHE_BUILD_ID を含む。対象ファイルの内容が変わると名前も変わり、
+// 新しいSWがinstallされてactivateされた時点で、古い版(名前が違うdonomana-shell-*)は
+// 下のactivateで消える。手でバージョンを変える必要はなく、変え忘れて古い事前キャッシュが
+// 残ることもない(内容が同じなら名前も同じなので、毎回作り直されることもない)。
+// RUNTIME_CACHE(訪問時に保存する分)は、名前を固定して更新をまたいで残す。中身は
+// Network Firstで訪問のたびに上書きされるため、古い画面が残り続けることはない。
+var SHELL_CACHE = 'donomana-shell-' + PRECACHE_BUILD_ID;
+var RUNTIME_CACHE = 'donomana-runtime-v1';
 var CACHE_PREFIX = 'donomana-';
 
 // Network First + runtime cache対象のnavigation先(§9のPilot allowlist)。
@@ -97,11 +140,12 @@ function isNavigablePilotPath(pathname) {
 // 失敗させる(下記install handler参照)。PILOT_NAVIGABLE_PATHS(教材本体4
 // ページ+必須detail中間ページ2件)+その専用JSのみ。他31アプリ・画像は
 // 一切含めない(Full Site Precacheではない、非Pilot isolationを維持)。
-var REQUIRED_PRECACHE_URLS = PILOT_NAVIGABLE_PATHS.concat([
-  '/assets/js/pwa-register.js',
-  '/assets/js/record-dashboard-foundation.js',
-  '/assets/js/record-dashboard-ui.js'
-]);
+// 専用JSは、手書きせず、これらのページが読み込むスクリプトから generate.js が生成する
+// (GENERATED_PRECACHE_SCRIPTS)。learning-records.htmlの記録用JS(*-record-detail.js等)も含む
+// (オフライン束A)。これらは必須に入れる: 「準備完了」と表示されたのに記録の詳細が出ない、
+// という状態を作らないため。生成時に全ファイルの存在を確かめるので、存在しないURLで
+// installが失敗することはない。
+var REQUIRED_PRECACHE_URLS = PILOT_NAVIGABLE_PATHS.concat(GENERATED_PRECACHE_SCRIPTS);
 
 // offline.html/site.webmanifestはPilot Offline Contractの必須条件ではない
 // 付随asset(offline.htmlはPilotページ自体がSHELL_CACHEにprecacheされている
@@ -118,17 +162,23 @@ var OPTIONAL_PRECACHE_URLS = ['/offline.html', '/site.webmanifest'];
 //  OPTIONAL(offline.html/site.webmanifest)は従来どおり個別catchで
 //  best-effort(§45を維持、1件の失敗でinstall全体を失敗させない)。
 // ────────────────────────────────────────────────────────────
+// 事前キャッシュの取得は、ブラウザのHTTPキャッシュを経由しない(cache:'reload')。
+// 経由すると、公開直後でも最大10分ほど古い内容が新しい名前のキャッシュへ入りうるため。
+function freshRequest(url) {
+  return new Request(url, { cache: 'reload' });
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(SHELL_CACHE).then(function (cache) {
       var required = Promise.all(
         REQUIRED_PRECACHE_URLS.map(function (url) {
-          return cache.add(url); // 意図的にcatchしない(Pilot Offline Contract)
+          return cache.add(freshRequest(url)); // 意図的にcatchしない(Pilot Offline Contract)
         })
       );
       var optional = Promise.all(
         OPTIONAL_PRECACHE_URLS.map(function (url) {
-          return cache.add(url).catch(function () {
+          return cache.add(freshRequest(url)).catch(function () {
             // 1資産の取得失敗でinstall全体を失敗させない(§45)
           });
         })

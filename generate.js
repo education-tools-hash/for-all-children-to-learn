@@ -4293,6 +4293,70 @@ function injectSeoTagsToAppHtmls(apps) {
   }
 }
 
+// 11b. Service Worker の事前キャッシュ一覧とビルドID(キャッシュ名)を生成(オフライン束A)。
+//      ・一覧の元: service-worker.js の PILOT_PATHS / PILOT_DETAIL_PATHS(手書きの1か所)が指すページが
+//        読み込む、同一サイトのスクリプト。learning-records.html の記録用JSも、ここから自動で入る。
+//      ・ビルドID: 事前キャッシュ対象(ページ・スクリプト・offline.html・manifest)の内容のハッシュ。
+//        内容が変わらなければ同じ値になる(毎回キャッシュを作り直さない)。変われば service-worker.js が
+//        変わり、新しいSWが入って、古い donomana-shell-* は activate で消える。
+//      ・全HTML書き換えのあと、sitemap生成の前に実行する(ハッシュが最終内容を見るため)。
+//      ・対象ファイルが存在しなければ、ここで失敗させる(存在しないURLで install が失敗するのを防ぐ)。
+function injectServiceWorkerPrecacheBuild() {
+  const crypto = require('crypto');
+  const SW = './service-worker.js';
+  const MARK_S = '/* precache-build: 自動挿入 (generate.js) */';
+  const MARK_E = '/* /precache-build */';
+  const sw = fs.readFileSync(SW, 'utf-8');
+  const readList = (name) => {
+    const m = sw.match(new RegExp('var ' + name + ' = \\[([^\\]]*)\\]'));
+    if (!m) throw new Error('service-worker.js に ' + name + ' が見つかりません');
+    return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  };
+  const pages = readList('PILOT_PATHS').concat(readList('PILOT_DETAIL_PATHS'));
+  const optional = readList('OPTIONAL_PRECACHE_URLS');
+  const toFile = (url) => (url === '/' ? 'index.html' : url.replace(/^\//, ''));
+  const scripts = new Set();
+  for (const url of pages) {
+    const file = toFile(url);
+    if (!fs.existsSync(file)) throw new Error('事前キャッシュ対象のページがありません: ' + url);
+    const html = fs.readFileSync(file, 'utf-8');
+    for (const m of html.matchAll(/<script\b[^>]*?\bsrc="([^"]+)"/g)) {
+      const src = m[1];
+      if (/^(https?:)?\/\//.test(src) || src.startsWith('data:')) continue; // 外部・data: は対象外
+      const clean = src.split('#')[0].split('?')[0];
+      const abs = clean.startsWith('/') ? clean : path.posix.join('/', path.posix.dirname(url), clean);
+      scripts.add(path.posix.normalize(abs));
+    }
+  }
+  const scriptList = [...scripts].sort();
+  const all = [...new Set(pages.concat(scriptList, optional))].sort();
+  const lines = [];
+  for (const url of all) {
+    const file = toFile(url);
+    if (!fs.existsSync(file)) throw new Error('事前キャッシュ対象のファイルがありません: ' + url);
+    lines.push(url + '\0' + crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+  }
+  const buildId = crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 12);
+  const block = [
+    MARK_S,
+    "var PRECACHE_BUILD_ID = '" + buildId + "';",
+    'var GENERATED_PRECACHE_SCRIPTS = [',
+    scriptList.map(u => "  '" + u + "'").join(',\n'),
+    '];',
+    MARK_E
+  ].join('\n');
+  const i = sw.indexOf(MARK_S), j = sw.indexOf(MARK_E);
+  if (i < 0 || j < 0 || j < i) throw new Error('service-worker.js に precache-build マーカーがありません');
+  const next = sw.slice(0, i) + block + sw.slice(j + MARK_E.length);
+  if (next !== sw) {
+    fs.writeFileSync(SW, next, 'utf-8');
+    console.log(`\n🛰  service-worker.js の事前キャッシュを更新しました (build ${buildId}, スクリプト${scriptList.length}件)`);
+  } else {
+    console.log(`\n🛰  service-worker.js の事前キャッシュは既に最新です (build ${buildId}, スクリプト${scriptList.length}件)`);
+  }
+}
+injectServiceWorkerPrecacheBuild();
+
 // 12. sitemap.xml を自動生成(全HTML書き換え完了後に実行)
 generateSitemap(apps);
 
